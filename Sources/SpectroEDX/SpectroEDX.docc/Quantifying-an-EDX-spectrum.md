@@ -10,7 +10,7 @@ read the result's ``PooledQuantification/abundanceValidation`` before you call a
 
 ## Propose the elements
 
-``FitSettings/standard(elements:axis:resolutionMnKaEV:beamEnergy:efficiency:)`` gives the default fit: a continuum with the Al K
+``FitSettings/standard(elements:axis:resolutionMnKaEV:beamEnergy:efficiency:)`` gives the proposer's fit: a continuum with the Al K
 step from 0.2 keV to the end of the fitted range, escape peaks on, unweighted least squares. ``ElementProposer`` then tests the
 line table's elements against the spectrum and returns a ``ProposalResult``.
 
@@ -36,7 +36,10 @@ func proposeElements(counts: [UInt64], axis: EnergyAxis, beamEnergyKeV: Double) 
 ## Record the method
 
 A ``QuantificationMethod`` holds every choice the number depends on: the estimator, the background, the k-factor source, the
-absorption correction, the elements and their roles. Its defaults are listed on each property.
+absorption correction, the elements and their roles. Its defaults are listed on each property. The default background is
+eXSpy's: a sixth-order polynomial with no absorption edge, fitted from 0.2 to 20 keV (type ``QuantificationMethod/fitToKeV`` for
+eXSpy's whole axis). For a specimen with Al in it,
+``QuantificationMethod/Background/empiricalWithAlEdge`` fits a Kramers continuum split at the Al K edge instead.
 
 ```swift
 func method(for elements: [String], beamEnergyKeV: Double?) -> QuantificationMethod {

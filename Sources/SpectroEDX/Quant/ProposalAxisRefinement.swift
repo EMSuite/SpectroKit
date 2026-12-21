@@ -70,6 +70,9 @@ extension ElementProposer {
         for _ in 0..<max(rounds, 0) {
             guard let metadata, let anchors = Self.refinementAnchors(result), anchors != anchorsUsed else { break }
             var m = QuantificationMethod()
+            // The proposer fits with `FitSettings.standard` (the empirical continuum), so its axis is refined with the same
+            // background, not the quantification's default (eXSpy's polynomial since #156): the proposal does not move here.
+            m.background = .empiricalWithAlEdge
             m.elements = (listed + anchors.filter { !listed.contains($0) }).map { QuantificationMethod.ElementState(symbol: $0, role: .quantify, isManual: false) }
             m.beamEnergyKeV = beamEnergy
             let input = PooledQuantificationInput(counts: spectrum, axis: fileAxis, method: m, metadata: metadata, regionName: regionName, pixelCount: 1,

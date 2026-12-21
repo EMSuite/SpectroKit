@@ -9,8 +9,12 @@
 //  are equal. The replay step "quantification" (`QuantificationStep`) records the JSON and the hash.
 //
 //  The defaults: least squares,
-//  unweighted; empirical continuum with the Al K-edge step; computed k; four-detector absorption on;
-//  no thickness assumed.
+//  unweighted; eXSpy's polynomial background (order 6, no absorption edge, as `EDSModel` builds it) over the default range,
+//  0.2 to 20 keV (since #156, before which the empirical continuum with the Al K-edge step was the default for every specimen);
+//  computed k; four-detector absorption on; no thickness assumed.
+//
+//  A stored method always carries its `background` key (it is not Optional), so a method recorded under the old default decodes
+//  to `.empiricalWithAlEdge` and replays as it ran; a JSON without the key was never decodable and still is not.
 //
 
 import Foundation
@@ -20,7 +24,9 @@ import CryptoKit
 public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
 
     /// Bumped when a field's meaning changes; a decoder refuses a newer one (`decode`).
-    package static let currentVersion = 1
+    /// 2 (SpectroKit#156): a nil `fitToKeV` means the default range (0.2 to 20 keV) for the polynomial background too. A version 1
+    /// method with the polynomial and no typed range fits the whole axis, as it did when it was recorded (`FitRangeChoice`).
+    package static let currentVersion = 2
 
     /// Item 1: least squares, unweighted, is the named default; Poisson maximum likelihood is Expert.
     public enum Estimator: String, CaseIterable, Codable, Sendable {
@@ -28,8 +34,13 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
         case poissonMaximumLikelihood
     }
 
-    /// Item 2: a fitted whole-spectrum empirical continuum with the Al K-edge step (Velox's
-    /// "Empirical") by default; eXSpy's whole-range sixth-order polynomial is the parity path.
+    /// Item 2: the background under the lines. The default is eXSpy's: a polynomial (order 6 unless `polynomialOrder` says
+    /// otherwise) with no absorption edge, the parity path (SpectroKit#156: a default must not be tuned on one material). It is
+    /// fitted over the default range, 0.2 to 20 keV, not eXSpy's whole axis (type `fitToKeV` for that); the kit also fits Si-escape
+    /// peaks, sum peaks where significant, and non-negative line areas by default, which eXSpy does not. The case keeps its stored
+    /// name `wholeRangePolynomial6`. `.empiricalWithAlEdge` is a choice for a specimen with Al in it: a Kramers x Bernstein continuum split at
+    /// the Al K edge (1.5596 keV, `FitPolicy.continuumEdges`), Velox's "Empirical"; on a specimen without Al the step there is a
+    /// free parameter with no physical cause.
     public enum Background: String, CaseIterable, Codable, Sendable {
         case empiricalWithAlEdge
         case wholeRangePolynomial6
@@ -92,7 +103,8 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
 
     package var version: Int = QuantificationMethod.currentVersion
     public var estimator: Estimator = .leastSquares
-    public var background: Background = .empiricalWithAlEdge
+    /// Default `.wholeRangePolynomial6`, eXSpy's polynomial background (SpectroKit#156; `.empiricalWithAlEdge` was the default before).
+    public var background: Background = .wholeRangePolynomial6
     public var elements: [ElementState] = []
     public var kFactorSource: KFactorSource = .computed
     /// Where the k-factors came from, in words (a computed set's `sourceDescription`, a typed set's
@@ -119,13 +131,13 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     /// method recorded before they existed keeps its bytes and its hash.
     /// Beam energy typed by the user, keV, for a file that does not state it (GMS EDS objects); nil takes the file's.
     public var beamEnergyKeV: Double?
-    /// Expert: the order of the whole-range polynomial background (`.wholeRangePolynomial6`); nil is 6, eXSpy's.
+    /// Expert: the order of the polynomial background (`.wholeRangePolynomial6`, the default); nil is 6, eXSpy's.
     public var polynomialOrder: Int?
     /// Expert: keep the file's energy axis instead of refining offset, gain and width on the pooled spectrum;
     /// nil is "refine".
     public var lockEnergyAxis: Bool?
     /// Expert (WP3c): the upper end of the fitted range, keV; nil is the default, min(axis end, beam energy, 20 keV)
-    /// (`FitSettings.defaultFitTo`). A typed value past the axis end or the beam energy is clamped to them, and the footer says so.
+    /// (`FitSettings.defaultFitTo`), for either background (the polynomial too since #156; type the axis end for eXSpy's whole axis). A typed value past the axis end or the beam energy is clamped to them, and the footer says so.
     public var fitToKeV: Double?
 
     public nonisolated init() {}

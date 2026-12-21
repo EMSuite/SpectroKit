@@ -29,6 +29,7 @@ func quantificationPolicyChecks(_ r: inout Report) throws {
         return mu.map { UInt64($0.rounded()) }
     }
     var method = QuantificationMethod()
+    method.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
     method.elements = ["Al", "Mg", "Si"].map { QuantificationMethod.ElementState(symbol: $0, role: .quantify, isManual: false) }
     method.beamEnergyKeV = 200
     method.lockEnergyAxis = true

@@ -53,6 +53,7 @@ struct QuantificationPolicyTests {
 
     private static func method(_ elements: [(String, QuantificationMethod.ElementRole)], locked: Bool = true) -> QuantificationMethod {
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = elements.map { QuantificationMethod.ElementState(symbol: $0.0, role: $0.1, isManual: false) }
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = locked

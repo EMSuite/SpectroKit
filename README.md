@@ -129,13 +129,13 @@ print("validation:", PooledQuantification.abundanceValidation, "(agreement with 
 
 ```
 proposed elements: Mg Si Al
-Mg 58.17 at.% +- 5.21
-Si 14.01 at.% +- 2.93
-Al 27.82 at.% +- 3.39
+Mg 58.15 at.% +- 5.20
+Si 13.93 at.% +- 2.91
+Al 27.91 at.% +- 3.39
 validation: none (agreement with exSpy is not validation)
 ```
 
-The planted line areas are 24000 : 12000 : 6000 counts; the fit recovers 23832 : 11712 : 5972 (`result.rows[].net`). The
+The planted line areas are 24000 : 12000 : 6000 counts; the fit's net counts are `result.rows[].net`. The
 atomic percentages are those areas divided by computed k-factors (Bote-Salvat cross sections, Krause fluorescence yields, the
 EPQ detector efficiency), which are not validated; the sigma combines the counting statistics with a 20 % uncertainty on each
 k-factor. A computed k covers K lines only: for an element whose only line in range is an L or M line the result says so

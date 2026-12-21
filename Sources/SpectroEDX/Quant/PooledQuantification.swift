@@ -258,7 +258,7 @@ public nonisolated enum PooledQuantifier {
             case .wholeRangePolynomial6:
                 let order = min(max(method.polynomialOrder ?? 6, 0), policy.fit.maximumPolynomialOrder)
                 s = FitSettings(elements: active, resolutionMnKaEV: input.resolutionMnKaEV, beamEnergy: beam,
-                                fitFrom: policy.fit.fitFromKeV, fitTo: min(axis.highValue, beam), background: .polynomial(order: order),
+                                fitFrom: policy.fit.fitFromKeV, fitTo: range(axis).toKeV, background: .polynomial(order: order),
                                 escapePeaks: policy.fit.escapePeaks)
             }
             s.method = method.estimator == .leastSquares ? .leastSquares : .poissonML(policy.fit.irls)

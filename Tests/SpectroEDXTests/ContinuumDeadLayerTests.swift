@@ -177,6 +177,7 @@ struct ContinuumDeadLayerTests {
     private static func input(policy: QuantificationPolicy) -> PooledQuantificationInput {
         let p = deadLayerPool
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = elements.map { QuantificationMethod.ElementState(symbol: $0, role: ["Cu", "O"].contains($0) ? .fitOnly : .quantify, isManual: false) }
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = true

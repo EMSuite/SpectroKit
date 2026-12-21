@@ -40,6 +40,7 @@ struct EDXQuantificationInputsTests {
 
     private static func method(typed: Bool) -> QuantificationMethod {
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = ["Al", "Mg", "Si"].map { QuantificationMethod.ElementState(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = true

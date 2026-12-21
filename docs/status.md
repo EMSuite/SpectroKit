@@ -7,7 +7,8 @@ Live:
 - **EDX**: the line table, element identification (the published identification loop, `ElementProposer`, which refines the energy
   axis on its own K picks, from 0.6 keV up so C and O K-alpha do not tilt it; the opt-in downward confirmation rule and the uncorroborated tier; carbon below 0.45 keV and a sum-peak
   question that another line answers are shown as possible, never added), net counts, the EDS fit with
-  escape peaks and, by default where the data support them, sum peaks; the continuum step at absorption edges broadened by the
+  escape peaks and, by default where the data support them, sum peaks; eXSpy's sixth-order polynomial as the default background over 0.2-20 keV
+  (since SpectroKit#156; the empirical continuum split at the Al K edge is a choice), the continuum step at absorption edges broadened by the
   detector by default, an optional Si dead-layer term, the opt-in NIST EPQ line weights; Cliff-Lorimer, zeta and cross-section
   quantification with the absorption iteration, per pixel over a spectrum image, k-factor import, sigma on wt% and at% (with
   take-off angle, thickness and dose terms) and per-pixel sigma maps, the per-region result; exSpy's window path for one SEM spectrum

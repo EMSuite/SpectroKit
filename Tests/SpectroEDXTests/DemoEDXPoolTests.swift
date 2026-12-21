@@ -80,6 +80,7 @@ struct DemoEDXPoolTests {
     static func input(_ c: Case, noiseFree: Bool, policy: QuantificationPolicy = .default) -> PooledQuantificationInput {
         let counts = noiseFree ? c.expected.map { UInt64(($0 * 100).rounded()) } : c.counts!.map { UInt64($0) }
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         var roles: [(String, QuantificationMethod.ElementRole)] = c.quantified.map { ($0, .quantify) }
         if !c.quantified.contains("Al") { roles.append(("Al", .fitOnly)) }
         roles += [("Cu", .fitOnly), ("O", .fitOnly)]
@@ -251,6 +252,7 @@ struct DemoEDXPoolTests {
         let e = o["expected"] as! [Double]
         let axis = EnergyAxis(offset: o["offset"] as! Double, scale: o["scale"] as! Double, size: e.count)
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         let listed = incompleteList ? ["O", "Si", "Ti", "Ni"] : ["O", "Si", "Ti", "Ni", "Ge", "Cu", "Ga"]
         m.elements = listed.map { .init(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200

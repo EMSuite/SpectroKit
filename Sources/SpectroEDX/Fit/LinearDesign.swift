@@ -9,10 +9,11 @@ import Foundation
 import SpectroCore
 
 public nonisolated enum FitBackground: Sendable, Equatable {
-    /// Default: the empirical continuum with the Al K step, fitted jointly with the lines.
+    /// The empirical continuum with the Al K step, fitted jointly with the lines: the proposer's fit (`FitSettings.standard`) and
+    /// the quantification's `.empiricalWithAlEdge` choice.
     case continuum(ContinuumForm)
-    /// Expert, eXSpy parity: a polynomial of `order` over the fitted range inside the model
-    /// (`add_polynomial_background(order=6)`), basis monomials of the range-normalised energy.
+    /// eXSpy parity and, since SpectroKit#156, the quantification's default: a polynomial of `order` over the fitted range inside
+    /// the model (`add_polynomial_background(order=6)`), basis monomials of the range-normalised energy.
     case polynomial(order: Int)
     case none
 }
