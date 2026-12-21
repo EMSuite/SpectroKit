@@ -46,6 +46,7 @@ enum DemoSpectrum {
 
     static func input(policy: QuantificationPolicy = .default, locked: Bool = false) -> PooledQuantificationInput {
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = ["Al", "Mg", "Si"].map { QuantificationMethod.ElementState(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = locked

@@ -82,6 +82,7 @@ struct SpectroscopyUnlistedLineTests {
         var rng = SplitMix64(state: seed)
         let counts = expected.map { poisson($0, &rng) }
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = elements.map { .init(symbol: $0.0, role: $0.1, isManual: false) }
         m.beamEnergyKeV = pool.beam
         m.absorptionCorrection = false

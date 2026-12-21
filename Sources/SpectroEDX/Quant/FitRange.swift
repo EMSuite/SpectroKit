@@ -5,6 +5,9 @@
 //        line), and the range-sensitivity statement (`FitRangeSensitivity`): when the axis runs past the default range, one
 //        extra fit to the axis end, reported per quantified element as a named statement, never as a sigma term.
 //
+//  This is the range of the empirical continuum (`.empiricalWithAlEdge`); the default background, eXSpy's polynomial, fits the whole
+//  axis as eXSpy does (`.polynomialWholeRange`) and takes no range statement.
+//
 //  Why a range and not a model change: with a complete element list the continuum (Kramers x Bernstein(9, 5), Al K split)
 //  is unbiased on a weak line at every upper limit from 11 to 60 keV and biased only at the end of an 80 keV axis (Ti -8 %,
 //  z -2.28 on the realistic-L synthetic, E1); the orders were measured on 20 keV axes (`Continuum.swift`). So the default

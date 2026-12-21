@@ -32,6 +32,7 @@ struct SumEscapeExplainedTests {
     private static func input(counts: [Double], axis: EnergyAxis, elements: [String], sumEscape: SumEscapeModel?,
                               policy: QuantificationPolicy = .default) -> PooledQuantificationInput {
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = elements.map { .init(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200
         m.absorptionCorrection = false

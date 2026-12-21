@@ -164,7 +164,7 @@ differ from raw SciPy where the CPU-dependent tie rule says so.
 |---|---|---|---|---|---|---|
 | `create_model` (TEM, SEM), `EDSModel`, `EDSTEMModel`, `EDSSEMModel` objects | `EDSLineModel.build`, `FitSettings`, `EDSFitResult` (public); `EDSFit.run` is package, reached through `PooledQuantifier.run` and `ElementProposer.propose` | partial | PART | study | `tests/models/test_edsmodel.py::test_model_creation` and `_store` (structure only) | no model object, no component handling |
 | `EDSModel.add_family_lines` (tied line energies, widths, weights) | `EDSLineModel.build`; Si-escape columns are an option (on by default, off is the parity setting) | present | TOL | study | `test_edsmodel.py::test_lines_intensity` atol 1e-7 | SpectroscopyFitTests `testDesignColumnsMatchHyperspy` (columns 1e-9 of the peak; centres, FWHM, weights 1e-12) |
-| `EDSModel.add_polynomial_background(order=6)` | `FitBackground.polynomial(order:)` (the parity path; the default is SpectroKit's own continuum) | present | TOL | study | `test_edsmodel.py::test_fit` atol 1e-4 on intensities; `test_comparison_quantification` rtol 5e-2 | `testPoly6PathEqualsHyperspyModel` (model equals `as_signal()` to 1e-7 counts) |
+| `EDSModel.add_polynomial_background(order=6)` | `FitBackground.polynomial(order:)`, `QuantificationMethod.Background.wholeRangePolynomial6` (the parity path and, since SpectroKit#156, the quantification's default; the empirical continuum split at the Al K edge, `.empiricalWithAlEdge`, is an explicit choice) | present | TOL | study | `test_edsmodel.py::test_fit` atol 1e-4 on intensities; `test_comparison_quantification` rtol 5e-2 | `testPoly6PathEqualsHyperspyModel` (model equals `as_signal()` to 1e-7 counts) |
 | `EDSModel.fit` (`lm`) | `EDSFit.run` (package): a non-negative linear least-squares solve, not an iterative `lm`; Poisson maximum likelihood is an option | present | TOL | study | `test_edsmodel.py::test_fit`, `test_quantification` allclose defaults on [50, 20, 30] | `testClosedLoopRecoversWeightFractions` (1e-4 of truth, 1e-6 of exSpy's fit), `testFePtLeastSquaresPins` (2e-4 of the pin: HyperSpy's `lm` stops short of the minimum; 1e-6 of the exact minimiser) Deviation: the reduced χ² divides the RSS by n − p, HyperSpy's `red_chisq` by n − p − 1 (`model.py:1723`); the RSS is identical and the FePt pin is reproduced as RSS / (n − p − 1). A NaN count or a failed free-block solve is reported not converged, never as converged zeros (SpectroKit#104, `SilentSolverFailureTests`). |
 | `EDSModel.fit_background` | none (the background is fitted with the lines) | missing | NO | useful | no numeric test upstream (`fit_background` is exercised through `test_fit`) |  |
 | `EDSModel.calibrate_energy_axis` (offset, scale or resolution, one at a time) | `EnergyAxisRefinement.refine` (package; `AxisRefinementResult` public): all three jointly, a different method, read from 0.6 keV up (`AxisRefinementSettings.lowestEnergyKeV`, #63: C and O K-alpha centroids sit 6 to 9 eV under their table energies and tilted the axis) | present | DEV | study | `test_edsmodel.py::test_calibrate_energy_scale` atol 1e-5, `_offset` atol 1e-5, `_resolution` atol 1 | SpectroKit's own method, not a port: `testAxisRefinementRecoversPlantedOffsetAndGain`; SpectroEDXTests/AxisGateTests `testE3RefinementRecoversPlantedOffsetAndGain` (registered finding: 349 of 384 fits outside 1 eV offset, `withKnownIssue`), `testE3ExSpyCalibrationPinsAreTheRecordedSecondEstimate` (exSpy as second estimate); `testLightLineCentroidsBelowTheirTableEnergiesDoNotSetTheAxis` (C and O planted 7 eV low: axis within 1 eV and 0.02 %, Cu K-alpha within 2 eV) |
@@ -295,7 +295,7 @@ departures stated there: the weighted fit inside the loop, the choice by the gai
 within one σ, the overlap check not yet; Currie detection limit on the fit's own null variance),
 Currie and Garwood counting statistics and sigma propagation, pooled quantification with computed k-factors (Bote-Salvat
 cross sections, Krause fluorescence yields, an EPQ detector efficiency), the four-detector absorption geometry, the empirical
-continuum with an Al K-edge step, Poisson maximum-likelihood and reference shapes in the fit, the unlisted-line check, the
+continuum with an Al K-edge step (a choice, `.empiricalWithAlEdge`; the proposer's fit; not the quantification's default since SpectroKit#156), Poisson maximum-likelihood and reference shapes in the fit, the unlisted-line check, the
 fit-range sensitivity check, and, in EELS, the ratio-method areal density (`EELSEdgeQuantification.ratioMethod`, Egerton's
 ratio method on exSpy's GOS), which exSpy does not have as a function.
 
@@ -330,9 +330,9 @@ generators blur their continuum with the detector resolution (`tools/edx-sim/det
 
 Detector Si internal fluorescence: eXSpy 0.3.2 has no term for it (`EDSModel.add_family_lines` fits one Gaussian per X-ray line; no dead layer
 and no detector efficiency either, the k-factor carries the efficiency), so the Si internal-fluorescence counts at Si Kα land in its `Si_Ka`
-area. SpectroKit's default fit does the same; its `.countsAboveEdge` reference shape, which would remove them, is opt-in. The simulator
+area. SpectroKit's fit does the same; its `.countsAboveEdge` reference shape, which would remove them, is opt-in. The simulator
 absorption-truth test (`SpectroscopyAbsorptionTruthTests`) therefore holds the fitted Si Kα against the whole planted peak, sample line plus
-internal fluorescence (2116 counts in the recipe-A pool, 236 of them internal fluorescence), and pins the measured bias: the default fit reads
+internal fluorescence (2116 counts in the recipe-A pool, 236 of them internal fluorescence), and pins the measured bias: the fit with the empirical Al-edge continuum (the default before SpectroKit#156) reads
 it 20.3 % low in counts (Si share 0.546 at% against 0.675 at%, 19 % low; the share gap is smaller because the fitted share keeps the
 +1.5 % that the simulator's split-off Al Kα tail gives every minor line, which the target cancels), not the 8.7 % the test reported against the sample line alone.
 `validation: "none"`.
@@ -378,8 +378,15 @@ on a Velox spectrum image, the EELS power-law fit, edge quantification and the l
 - **k-factor import:** the table is taken in exSpy's convention (C_A/C_B = k_A/k_B I_A/I_B); a vendor table in the inverse
   convention is the caller's to invert. A real Velox export has not been read.
 - **Continuum Si dead-layer term** (`FitPolicy.continuumDeadLayer`, opt-in): a typed thickness reduces the shift a dead layer
-  causes on a planted pool (`ContinuumDeadLayerTests`), but a fitted thickness is not identifiable on the default continuum
+  causes on a planted pool (`ContinuumDeadLayerTests`), but a fitted thickness is not identifiable on the empirical continuum
   (0.21 µm on a pool with none, Si moved by -2.3 sigma), because the step also takes up the sample's Al-absorption recovery
   above 1.56 keV. Type the thickness measured once on a Si-free standard.
+- **Default background (SpectroKit#156):** the quantification's default is eXSpy's whole-range sixth-order polynomial, with no
+  absorption edge, as `EDSModel.create_model` builds it; the empirical continuum split at the Al K edge (1.5596 keV) is chosen with
+  `.empiricalWithAlEdge` for a specimen with Al. Before, that split was the default for every specimen. Measured on exSpy's FePt
+  example (`EDS_TEM_FePt_nanoparticles`, no Al; exSpy 0.3.2, a Python re-implementation of the kit's continuum, not the kit, fitted
+  0.2 to 20 keV with exSpy's own line shapes): the Al-edge step lowered the residual sum of squares from 1.263e8 to 1.085e8 and moved
+  Fe K-alpha from 1838 to 1970 counts (+7.2 %) and Pt L-alpha from 13430 to 13819 (+2.9 %) against the same continuum with no edge,
+  a free parameter with no physical cause there. The proposer's fit (`FitSettings.standard`) still uses the empirical continuum.
 - **Axis refinement:** offset and gain trade off on lines that span little of the axis
   (`AxisGateTests.testE3RefinementRecoversPlantedOffsetAndGain`).

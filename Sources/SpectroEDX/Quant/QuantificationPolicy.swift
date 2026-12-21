@@ -69,7 +69,9 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     /// Polynomial order of each continuum segment, one more entry than `continuumEdges`. Default (9, 5), measured on one synthetic
     /// generator; lower orders left a misfit of up to 10 sigma at 0.2-0.5 keV there.
     public var continuumOrders: [Int]
-    /// Energies, ascending, keV, where the continuum may step (absorption edges). Default the Al K edge, 1.5596 keV.
+    /// Energies, ascending, keV, where the empirical continuum may step (absorption edges). Default the Al K edge, 1.5596 keV. Read
+    /// only by the empirical continuum (`QuantificationMethod.Background.empiricalWithAlEdge`, and the proposer's `FitSettings.standard`);
+    /// the quantification's default background, eXSpy's polynomial, has no edge.
     public var continuumEdges: [Double]
     /// Bernstein basis with non-negative coefficients (the continuum cannot go negative). False: free-sign monomials.
     public var continuumNonNegative: Bool
@@ -133,8 +135,9 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
         self.continuumEdgeStep = continuumEdgeStep
     }
 
-    /// The fit before sum peaks were the default (one Gaussian per line, no sum peaks): exSpy's line model. Its continuum is the
-    /// default one (exSpy's polynomial has no edge at all), broadened step included.
+    /// The fit before sum peaks were the default (one Gaussian per line, no sum peaks): exSpy's line model. The background is the
+    /// method's (`QuantificationMethod.background`, eXSpy's polynomial by default); the continuum fields here apply when the method
+    /// chooses the empirical continuum.
     public static let exspyEquivalent = FitPolicy(sumPeaks: .off)
 
     private enum CodingKeys: String, CodingKey {
@@ -192,7 +195,7 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
                   lineWeights: try c.decodeIfPresent(EDSLineWeights.self, forKey: .lineWeights) ?? .exspy)
     }
 
-    /// The Al K absorption edge, keV (X-ray Data Booklet, Table 1-1): the default continuum split.
+    /// The Al K absorption edge, keV (X-ray Data Booklet, Table 1-1): the empirical continuum's default split.
     public static let alKEdgeKeV = 1.5596
 
     public static let `default` = FitPolicy()

@@ -161,6 +161,7 @@ struct SumEscapeFitTests {
     @Test func theQuantifyRunTakesTheModelAndNamesItInTheFooter() throws {
         let y = Self.planted().map { UInt64($0.rounded()) }
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = Self.elements.map { QuantificationMethod.ElementState(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = true

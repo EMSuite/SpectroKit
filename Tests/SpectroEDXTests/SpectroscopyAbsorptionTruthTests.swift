@@ -166,6 +166,7 @@ final class SpectroscopyAbsorptionTruthTests {
         var rng = SplitMix64(state: seed)
         let counts = p.expected.map { poisson($0, &rng) }
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         let roles: [(String, QuantificationMethod.ElementRole)] = [("Al", .quantify), ("Mg", .quantify), ("Si", .quantify), ("Cu", .fitOnly), ("O", .fitOnly)]
         m.elements = roles
             .map { QuantificationMethod.ElementState(symbol: $0.0, role: $0.1, isManual: false) }

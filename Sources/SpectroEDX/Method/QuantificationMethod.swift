@@ -9,8 +9,12 @@
 //  are equal. The replay step "quantification" (`QuantificationStep`) records the JSON and the hash.
 //
 //  The defaults: least squares,
-//  unweighted; empirical continuum with the Al K-edge step; computed k; four-detector absorption on;
-//  no thickness assumed.
+//  unweighted; eXSpy's whole-range polynomial background (no absorption edge, as `EDSModel` builds it; since #156, before
+//  which the empirical continuum with the Al K-edge step was the default for every specimen); computed k; four-detector
+//  absorption on; no thickness assumed.
+//
+//  A stored method always carries its `background` key (it is not Optional), so a method recorded under the old default decodes
+//  to `.empiricalWithAlEdge` and replays as it ran; a JSON without the key was never decodable and still is not.
 //
 
 import Foundation
@@ -28,8 +32,11 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
         case poissonMaximumLikelihood
     }
 
-    /// Item 2: a fitted whole-spectrum empirical continuum with the Al K-edge step (Velox's
-    /// "Empirical") by default; eXSpy's whole-range sixth-order polynomial is the parity path.
+    /// Item 2: the background under the lines. The default is eXSpy's: a whole-range polynomial (order 6 unless
+    /// `polynomialOrder` says otherwise) with no absorption edge, the parity path (SpectroKit#156: a default must not be tuned
+    /// on one material). `.empiricalWithAlEdge` is a choice for a specimen with Al in it: a Kramers x Bernstein continuum split at
+    /// the Al K edge (1.5596 keV, `FitPolicy.continuumEdges`), Velox's "Empirical"; on a specimen without Al the step there is a
+    /// free parameter with no physical cause.
     public enum Background: String, CaseIterable, Codable, Sendable {
         case empiricalWithAlEdge
         case wholeRangePolynomial6
@@ -92,7 +99,8 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
 
     package var version: Int = QuantificationMethod.currentVersion
     public var estimator: Estimator = .leastSquares
-    public var background: Background = .empiricalWithAlEdge
+    /// Default `.wholeRangePolynomial6`, eXSpy's background (SpectroKit#156; `.empiricalWithAlEdge` was the default before).
+    public var background: Background = .wholeRangePolynomial6
     public var elements: [ElementState] = []
     public var kFactorSource: KFactorSource = .computed
     /// Where the k-factors came from, in words (a computed set's `sourceDescription`, a typed set's

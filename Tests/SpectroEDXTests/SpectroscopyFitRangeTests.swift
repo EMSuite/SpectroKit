@@ -81,6 +81,7 @@ struct SpectroscopyFitRangeTests {
     private static func input(seed: UInt64, quantify: [String], fitOnly: [String] = [], fitTo: Double? = nil,
                               locked: Bool = true, sn: Bool = false) -> PooledQuantificationInput {
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = quantify.map { .init(symbol: $0, role: .quantify, isManual: false) } + fitOnly.map { .init(symbol: $0, role: .fitOnly, isManual: false) }
         m.beamEnergyKeV = fx.beam
         m.absorptionCorrection = false
@@ -171,6 +172,7 @@ struct SpectroscopyFitRangeTests {
             var rng = SplitMix64(state: 2)
             let counts = (level["expected"] as! [Double]).map { Self.poisson($0, &rng) }
             var m = QuantificationMethod()
+            m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
             m.elements = ["Al", "Mg", "Si"].map { .init(symbol: $0, role: .quantify, isManual: false) } + [.init(symbol: "O", role: .fitOnly, isManual: false)]
             m.beamEnergyKeV = 200; m.absorptionCorrection = false
             let meta = SpectrumImageMetadata(fileName: "weakline", filePath: "", scanWidth: 1, scanHeight: 1, channelCount: axis.size,
@@ -217,6 +219,7 @@ struct SpectroscopyFitRangeTests {
         let refined = EnergyAxis(offset: -0.4801, scale: 0.0050058, size: 4096)               // ends at 20.019 keV
         #expect(refined.highValue > 20)
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         let r = FitRangeChoice(method: m, fileAxis: file, usedAxis: refined, beamEnergy: 200)
         #expect(r.toKeV == refined.highValue)
         #expect(r.source == .defaultReach)

@@ -155,6 +155,7 @@ struct SpectroCancellationTests {
 
     private static func input(listed: [(String, QuantificationMethod.ElementRole)], peaks: [(Double, Double)]) -> PooledQuantificationInput {
         var m = QuantificationMethod()
+        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
         m.elements = listed.map { .init(symbol: $0.0, role: $0.1, isManual: false) }
         m.beamEnergyKeV = 200; m.absorptionCorrection = false
         let meta = SpectrumImageMetadata(fileName: "synthetic", filePath: "", scanWidth: 1, scanHeight: 1, channelCount: axis.size,

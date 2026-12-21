@@ -46,6 +46,7 @@ struct RealFileAutoIDTests {
         let k = first.proposed.filter { XRayLines.line($0.group)?.family == .K && $0.significance >= 3 }
         if k.count >= 2, let lo = k.map(\.energyKeV).min(), let hi = k.map(\.energyKeV).max(), hi - lo >= 3 {
             var m = QuantificationMethod()
+            m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
             m.elements = k.map { QuantificationMethod.ElementState(symbol: $0.element, role: .quantify, isManual: false) }
             m.beamEnergyKeV = beam
             let input = PooledQuantificationInput(counts: counts, axis: loaded.energyAxis, method: m, metadata: loaded.metadata, regionName: "Whole map", pixelCount: 1)
