@@ -163,8 +163,9 @@ public nonisolated enum UnlistedLineChecker {
     /// setting, with the listed elements (quantified and Fit only) as the current set. The proposer forces least squares.
     /// A reported fit on the polynomial (the default since SpectroKit#156) hands the proposer the empirical continuum of the default
     /// policy instead: the proposer, its detection limits and this check were validated on that continuum only (the proposer's own
-    /// fit, `FitSettings.standard`), so on the default policy its candidates are those it found before; what they do to the nets is still
-    /// measured on the reported fit. SpectroKit#160 is the proposer's own background.
+    /// fit, `FitSettings.standard`). It still takes the reported fit's refined axis, width and sum and escape counts, which now come
+    /// from the polynomial fit, so its candidates can shift a little from those of the empirical default; what they do to the nets
+    /// is measured on the reported fit. SpectroKit#160 is the proposer's own background.
     public static func proposerSettings(_ q: PooledQuantification) -> FitSettings {
         var s = q.fitSettings
         s.method = .leastSquares

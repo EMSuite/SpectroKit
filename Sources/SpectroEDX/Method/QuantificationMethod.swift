@@ -24,7 +24,9 @@ import CryptoKit
 public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
 
     /// Bumped when a field's meaning changes; a decoder refuses a newer one (`decode`).
-    package static let currentVersion = 1
+    /// 2 (SpectroKit#156): a nil `fitToKeV` means the default range (0.2 to 20 keV) for the polynomial background too. A version 1
+    /// method with the polynomial and no typed range fits the whole axis, as it did when it was recorded (`FitRangeChoice`).
+    package static let currentVersion = 2
 
     /// Item 1: least squares, unweighted, is the named default; Poisson maximum likelihood is Expert.
     public enum Estimator: String, CaseIterable, Codable, Sendable {

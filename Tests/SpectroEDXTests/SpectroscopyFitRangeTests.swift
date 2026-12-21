@@ -152,6 +152,31 @@ struct SpectroscopyFitRangeTests {
         }
     }
 
+    /// SpectroKit#156, replay: a method recorded before the default changed (version 1) with the polynomial and no typed range fit
+    /// the whole axis, and still does; it decodes with its bytes and hash. A new method (version 2) with the polynomial stops at
+    /// 20 keV. Mutation: `FitRangeChoice` ignoring the version - red (the stored method stops at 20 keV).
+    @Test func testAStoredVersion1PolynomialMethodStillFitsTheWholeAxis() throws {
+        let stored = #"{"absorptionCorrection":true,"background":"wholeRangePolynomial6","elements":[],"estimator":"leastSquares","kDate":"","kFactorSource":"computed","kSource":"","sigmaK":0.2,"typedK":[],"version":1}"#
+        let old = try #require(QuantificationMethod.decode(stored))
+        #expect(old.canonicalJSON == stored)
+        #expect(old.hash == "c979f4462a1a763e24b8d31e8bb8664067d203cc90de0f4622983b045122239c")
+        var input = Self.input(seed: Self.fx.seeds[0], quantify: Self.fx.listedSeven, background: nil)
+        var m = old
+        m.elements = input.method.elements; m.beamEnergyKeV = Self.fx.beam; m.absorptionCorrection = false; m.lockEnergyAxis = true
+        input.method = m
+        let replay = try PooledQuantifier.run(input, tables: nil)
+        #expect(replay.fitRange.source == .polynomialWholeRange)
+        #expect(replay.fitRange.toKeV == Self.fx.axis.highValue)
+        #expect(replay.fit.channels.upperBound >= Self.fx.size - 1, "the whole axis: \(replay.fit.channels)")
+        #expect(replay.footerLines.contains { $0.contains("whole range, eXSpy parity") }, "\(replay.footerLines)")
+        var fresh = input
+        fresh.method.version = QuantificationMethod.currentVersion
+        #expect(fresh.method.version == 2)
+        let now = try PooledQuantifier.run(fresh, tables: nil)
+        #expect(now.fitRange.source == .defaultLimit && now.fitRange.toKeV == 20)
+        #expect(QuantificationMethod().version == 2)
+    }
+
     // MARK: P3
 
     /// P3: past the default, one fit to the axis end, stated per element (E3: Ti -7.5 ... -12.0 %, -2.2 ... -3.3 sigma; re-measured with

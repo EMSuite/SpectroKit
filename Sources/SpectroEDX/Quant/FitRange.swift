@@ -5,7 +5,8 @@
 //        line), and the range-sensitivity statement (`FitRangeSensitivity`): when the axis runs past the default range, one
 //        extra fit to the axis end, reported per quantified element as a named statement, never as a sigma term.
 //
-//  The default range is the same for either background (SpectroKit#156): the polynomial, eXSpy's background and the default since
+//  The default range is the same for either background (SpectroKit#156; a method recorded before it, version 1, keeps the
+//  polynomial's whole axis so it replays as it ran): the polynomial, eXSpy's background and the default since
 //  #156, stops at 20 keV too, and takes the range statement. On the 80 keV realistic-L synthetic (no Al) a sixth-order polynomial
 //  over the whole axis read the planted Ti (3000 counts) as 0, and over 0.2-20 keV as 3594.5 (noise-free expected counts, exSpy's
 //  line shapes, non-negative areas; a Python run for #159). eXSpy's whole-axis fit is a typed range (`QuantificationMethod.fitToKeV`),
@@ -35,8 +36,9 @@ public nonisolated struct FitRangeChoice: Sendable, Equatable {
         case defaultLimit
         /// The default reached the axis end or the beam energy before 20 keV (every fixture axis ends at 19.997-20.03 keV).
         case defaultReach
-        /// No longer produced (SpectroKit#156: the polynomial takes the default range too; type the axis end for eXSpy's whole
-        /// axis). Kept so that code naming it still compiles; it read "whole range, eXSpy parity".
+        /// eXSpy's whole-range polynomial keeps the whole axis, as eXSpy fits it: only for a method recorded before SpectroKit#156
+        /// (version 1) with the polynomial and no typed range, so it replays as it ran. A version 2 method's polynomial takes the
+        /// default range; type the axis end for the whole axis.
         case polynomialWholeRange
         /// Typed under Expert (`QuantificationMethod.fitToKeV`), possibly clamped to the axis end or the beam energy.
         case typed
@@ -66,6 +68,8 @@ public nonisolated struct FitRangeChoice: Sendable, Equatable {
         reachKeV = reach
         if let t = method.fitToKeV {
             typedKeV = t; toKeV = min(t, reach); source = .typed
+        } else if method.background == .wholeRangePolynomial6, method.version < 2 {
+            toKeV = reach; source = .polynomialWholeRange   // recorded before #156: the whole axis, as it ran
         } else if FitSettings.defaultFitTo(axis: fileAxis, beamEnergy: beamEnergy, upperLimitKeV: policy.defaultUpperLimitKeV)
                     < min(fileAxis.highValue, beamEnergy),
                   policy.defaultUpperLimitKeV < reach {

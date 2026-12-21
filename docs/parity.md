@@ -385,7 +385,8 @@ on a Velox spectrum image, the EELS power-law fit, edge quantification and the l
 - **Default background (SpectroKit#156):** the quantification's default background is eXSpy's sixth-order polynomial, with no
   absorption edge, as `EDSModel.create_model` builds it, over the default range 0.2 to 20 keV (not exSpy's whole axis: on the 80 keV
   realistic-L synthetic, no Al, exSpy's line shapes with that polynomial and non-negative areas read the noise-free planted Ti, 3000
-  counts, as 0 over the whole axis and 3594.5 over 0.2-20 keV; `SpectroscopyFitRangeTests.testP1b...` holds the kit's seeds there); the empirical continuum split at the Al K edge (1.5596 keV) is chosen with
+  counts, as 0 over the whole axis and 3594.5 over 0.2-20 keV; `SpectroscopyFitRangeTests.testP1b...` holds the kit's seeds there; a method recorded before, version 1, with the polynomial and no typed range
+  still fits the whole axis, so it replays as it ran); the empirical continuum split at the Al K edge (1.5596 keV) is chosen with
   `.empiricalWithAlEdge` for a specimen with Al. Before, that split was the default for every specimen. Measured on exSpy's FePt
   example (`EDS_TEM_FePt_nanoparticles`, no Al; exSpy 0.3.2, a Python re-implementation of the kit's continuum, not the kit, fitted
   0.2 to 20 keV with exSpy's own line shapes): the Al-edge step lowered the residual sum of squares from 1.263e8 to 1.085e8 and moved
