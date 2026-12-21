@@ -8,6 +8,13 @@ each entry from the merged pull requests' titles; a breaking change's Migration 
 Every quantification and thickness result reports `validation: "none"`: agreement with exSpy and HyperSpy is not validation on a
 sample of known composition.
 
+## [0.18.1](https://github.com/EMSuite/SpectroKit/compare/0.18.0...0.18.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* the default EDX background is exSpy's polynomial, no Al K edge step unless chosen (default results change) ([#159](https://github.com/EMSuite/SpectroKit/issues/159)) ([1562045](https://github.com/EMSuite/SpectroKit/commit/1562045cbe9c7e8a8631df62ba595dfe52f84237))
+
 ## [0.18.0](https://github.com/EMSuite/SpectroKit/compare/0.17.3...0.18.0) (2026-11-28)
 
 
