@@ -79,9 +79,11 @@ struct SpectroscopyFitRangeTests {
 
     /// `locked`: the generator's own axis (E1-E3's protocol: the fit is EDSFit's on the true axis); else refined, as the room runs.
     private static func input(seed: UInt64, quantify: [String], fitOnly: [String] = [], fitTo: Double? = nil,
-                              locked: Bool = true, sn: Bool = false) -> PooledQuantificationInput {
+                              locked: Bool = true, sn: Bool = false,
+                              background: QuantificationMethod.Background? = .empiricalWithAlEdge) -> PooledQuantificationInput {
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        // The empirical continuum the pinned numbers were measured with (no longer the default, #156); nil keeps the default.
+        if let background { m.background = background }
         m.elements = quantify.map { .init(symbol: $0, role: .quantify, isManual: false) } + fitOnly.map { .init(symbol: $0, role: .fitOnly, isManual: false) }
         m.beamEnergyKeV = fx.beam
         m.absorptionCorrection = false
@@ -128,6 +130,25 @@ struct SpectroscopyFitRangeTests {
         #expect((abs(mean - 3000) / sigma) < 1, "mean Ti \(mean) +- \(sigma)")
         for el in ka where el != "Ti" {
             #expect(abs(z60[el]! - z20[el]!) <= 0.5, "\(el): mean z \(z20[el]!) at 20 keV, \(z60[el]!) at 60 keV")
+        }
+    }
+
+    /// SpectroKit#156: the DEFAULT method (eXSpy's polynomial since #156) on the same Al-free 80 keV pool stops at 20 keV like the
+    /// empirical continuum. Band: the sixth-order polynomial reads Ti high here, as eXSpy's own model does: exSpy 0.3.2's line shapes
+    /// with a sixth-order polynomial and non-negative areas over 0.2-20 keV read the noise-free expected counts' Ti as 3594.5 (planted
+    /// 3000; a Python run for #159); over the whole 80 keV axis the same model reads 0, which is why the default range stops at 20 keV.
+    /// Each seed is held to 3594.5 within 3 of its own sigma (the counting scatter; the kit's escape and sum columns are the model
+    /// difference). Mutation: `FitRangeChoice` giving the polynomial the whole axis again - red (range and Ti).
+    @Test func testP1bTheDefaultPolynomialStopsAt20keVAndReadsTiAsExSpysModelDoes() throws {
+        for seed in Self.fx.seeds {
+            let q = try PooledQuantifier.run(Self.input(seed: seed, quantify: Self.fx.listedSeven, background: nil), tables: nil)
+            #expect(q.method.background == .wholeRangePolynomial6)
+            #expect(q.fitRange.source == .defaultLimit)
+            #expect(q.fitRange.toKeV == 20)
+            #expect(q.fit.backgroundLabel.hasPrefix("background: polynomial order 6"), "\(q.fit.backgroundLabel)")
+            let ti = try Self.row(q, "Ti")
+            print(String(format: "FITRANGE-DEFAULT seed %llu Ti %.3f +- %.3f", seed, ti.net, ti.sigma))
+            #expect(abs(ti.net - 3594.5) <= 3 * ti.sigma, "seed \(seed): Ti \(ti.net) +- \(ti.sigma)")
         }
     }
 
@@ -229,9 +250,13 @@ struct SpectroscopyFitRangeTests {
         #expect(g.toKeV == 20); #expect(g.source == .defaultLimit)
         let beam = FitRangeChoice(method: m, fileAxis: Self.fx.axis, usedAxis: Self.fx.axis, beamEnergy: 15)
         #expect(beam.toKeV == 15); #expect(beam.source == .defaultReach)
+        // SpectroKit#156: the polynomial takes the same default range; eXSpy's whole axis is a typed range.
         m.background = .wholeRangePolynomial6
         let poly = FitRangeChoice(method: m, fileAxis: Self.fx.axis, usedAxis: Self.fx.axis, beamEnergy: 200)
-        #expect(poly.toKeV == Self.fx.axis.highValue, "eXSpy's whole-range polynomial keeps the whole axis")
-        #expect(poly.source == .polynomialWholeRange)
+        #expect(poly.toKeV == 20)
+        #expect(poly.source == .defaultLimit)
+        m.fitToKeV = Self.fx.axis.highValue
+        let whole = FitRangeChoice(method: m, fileAxis: Self.fx.axis, usedAxis: Self.fx.axis, beamEnergy: 200)
+        #expect(whole.toKeV == Self.fx.axis.highValue && whole.source == .typed)
     }
 }

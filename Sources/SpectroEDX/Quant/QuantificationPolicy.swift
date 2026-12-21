@@ -64,7 +64,8 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     public var fitFromKeV: Double
     /// The default upper end of the fitted range is `min(axis end, beam energy, this)`, keV. Default 20, the width the continuum's
     /// orders were measured on: fitting the same form to the end of an 80 keV axis biased a weak line by -8 % on a synthetic spectrum.
-    /// A longer range is `QuantificationMethod.fitToKeV`.
+    /// A longer range is `QuantificationMethod.fitToKeV`. It applies to either background (the polynomial too since SpectroKit#156:
+    /// over a whole 80 keV axis it read a planted weak Ti line as 0 on the realistic-L synthetic).
     public var defaultUpperLimitKeV: Double
     /// Polynomial order of each continuum segment, one more entry than `continuumEdges`. Default (9, 5), measured on one synthetic
     /// generator; lower orders left a misfit of up to 10 sigma at 0.2-0.5 keV there.
@@ -93,7 +94,7 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     public var escapePeaks: Bool
     /// An opt-in low-energy tail on every line of the fit (`LineTail`). Default nil: Gaussians, every number unchanged.
     public var lineTail: LineTail?
-    /// Largest order of the whole-range polynomial background (`QuantificationMethod.polynomialOrder` is clamped to 0...this). Default 8.
+    /// Largest order of the polynomial background (`QuantificationMethod.polynomialOrder` is clamped to 0...this). Default 8.
     public var maximumPolynomialOrder: Int
     /// Poisson maximum likelihood: iteration cap, tolerance and the floor of the model. Default 200, 1e-9, 1e-6.
     public var irls: IRLSSettings

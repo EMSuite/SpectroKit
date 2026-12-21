@@ -54,7 +54,7 @@ public nonisolated struct FitSettings: Sendable, Equatable {
         min(axis.highValue, beamEnergy, upperLimitKeV)
     }
 
-    /// The default fit: continuum with the Al K step, `policy.fitFromKeV` (0.2 keV) to `defaultFitTo` (20 keV, or the beam energy or the axis end
+    /// The proposer's fit (and the quantification's `.empiricalWithAlEdge` choice): continuum with the Al K step, `policy.fitFromKeV` (0.2 keV) to `defaultFitTo` (20 keV, or the beam energy or the axis end
     /// when lower), escape peaks on, no reference shapes, unweighted least squares. The 0.2 keV start keeps the
     /// zero-energy noise peak out (a stated choice, not a measurement).
     /// `efficiency`: the detector model of the continuum (`SDDEfficiency` for the detector model, see

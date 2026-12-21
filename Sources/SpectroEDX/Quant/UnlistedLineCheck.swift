@@ -161,9 +161,18 @@ public nonisolated enum UnlistedLineChecker {
 
     /// The proposer on the reported fit's own settings: its axis (refined or the file's), width, range, continuum and escape
     /// setting, with the listed elements (quantified and Fit only) as the current set. The proposer forces least squares.
+    /// A reported fit on the polynomial (the default since SpectroKit#156) hands the proposer the empirical continuum of the default
+    /// policy instead: the proposer, its detection limits and this check were validated on that continuum only (the proposer's own
+    /// fit, `FitSettings.standard`), so on the default policy its candidates are those it found before; what they do to the nets is still
+    /// measured on the reported fit. SpectroKit#160 is the proposer's own background.
     public static func proposerSettings(_ q: PooledQuantification) -> FitSettings {
         var s = q.fitSettings
         s.method = .leastSquares
+        if case .polynomial = s.background {
+            let p = FitPolicy.default
+            s.background = .continuum(ContinuumForm(beamEnergy: s.beamEnergy, edges: p.continuumEdges, orders: p.continuumOrders,
+                                                    nonNegative: p.continuumNonNegative, edgeStep: p.continuumEdgeStep))
+        }
         return s
     }
 
@@ -264,7 +273,7 @@ public nonisolated enum UnlistedLineChecker {
         var nets: [String: Double] = [:]
         for (id, v) in zip(q.fit.groupIDs, q.fit.values) { nets[id] = v }
         var edges: [Double] = []
-        if case .continuum(let form) = fs.background { edges = form.edges }
+        if case .continuum(let form) = proposerSettings(q).background { edges = form.edges }   // the proposer's split, where it ran
         let candidates = found.map { c -> UnlistedLineCheck.Candidate in
             var cand = UnlistedLineCheck.Candidate(element: c.element, group: c.group, net: c.net, detectionLimit: c.detectionLimit,
                                                    sumPeakQuestion: c.hasSumPeakQuestion)

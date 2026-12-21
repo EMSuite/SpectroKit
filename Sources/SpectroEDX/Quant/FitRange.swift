@@ -5,8 +5,11 @@
 //        line), and the range-sensitivity statement (`FitRangeSensitivity`): when the axis runs past the default range, one
 //        extra fit to the axis end, reported per quantified element as a named statement, never as a sigma term.
 //
-//  This is the range of the empirical continuum (`.empiricalWithAlEdge`); the default background, eXSpy's polynomial, fits the whole
-//  axis as eXSpy does (`.polynomialWholeRange`) and takes no range statement.
+//  The default range is the same for either background (SpectroKit#156): the polynomial, eXSpy's background and the default since
+//  #156, stops at 20 keV too, and takes the range statement. On the 80 keV realistic-L synthetic (no Al) a sixth-order polynomial
+//  over the whole axis read the planted Ti (3000 counts) as 0, and over 0.2-20 keV as 3594.5 (noise-free expected counts, exSpy's
+//  line shapes, non-negative areas; a Python run for #159). eXSpy's whole-axis fit is a typed range (`QuantificationMethod.fitToKeV`),
+//  as an eXSpy user crops with `isig` or `set_signal_range`.
 //
 //  Why a range and not a model change: with a complete element list the continuum (Kramers x Bernstein(9, 5), Al K split)
 //  is unbiased on a weak line at every upper limit from 11 to 60 keV and biased only at the end of an 80 keV axis (Ti -8 %,
@@ -32,7 +35,8 @@ public nonisolated struct FitRangeChoice: Sendable, Equatable {
         case defaultLimit
         /// The default reached the axis end or the beam energy before 20 keV (every fixture axis ends at 19.997-20.03 keV).
         case defaultReach
-        /// eXSpy's whole-range polynomial (the parity path) keeps the whole axis, as eXSpy fits it.
+        /// No longer produced (SpectroKit#156: the polynomial takes the default range too; type the axis end for eXSpy's whole
+        /// axis). Kept so that code naming it still compiles; it read "whole range, eXSpy parity".
         case polynomialWholeRange
         /// Typed under Expert (`QuantificationMethod.fitToKeV`), possibly clamped to the axis end or the beam energy.
         case typed
@@ -62,8 +66,6 @@ public nonisolated struct FitRangeChoice: Sendable, Equatable {
         reachKeV = reach
         if let t = method.fitToKeV {
             typedKeV = t; toKeV = min(t, reach); source = .typed
-        } else if method.background == .wholeRangePolynomial6 {
-            toKeV = reach; source = .polynomialWholeRange
         } else if FitSettings.defaultFitTo(axis: fileAxis, beamEnergy: beamEnergy, upperLimitKeV: policy.defaultUpperLimitKeV)
                     < min(fileAxis.highValue, beamEnergy),
                   policy.defaultUpperLimitKeV < reach {
@@ -139,9 +141,9 @@ public nonisolated struct FitRangeSensitivity: Sendable, Equatable {
 
 public nonisolated enum FitRangeSensitivityCheck {
 
-    /// The range of the one extra fit, or nil when no statement applies: a typed range (the user chose it), the polynomial
-    /// parity path (it already fits the whole axis), or a default that already reaches the axis end or the beam energy (every
-    /// axis ending at or below 20 keV: no second fit runs).
+    /// The range of the one extra fit, or nil when no statement applies: a typed range (the user chose it), or a default that
+    /// already reaches the axis end or the beam energy (every axis ending at or below 20 keV: no second fit runs). The same for
+    /// either background (SpectroKit#156).
     ///
     /// `requested` (default nil: the whole reach, the axis end or the beam energy) names another upper end, keV, clamped to the reach;
     /// nil is returned when it does not lie above the fit already reported.
