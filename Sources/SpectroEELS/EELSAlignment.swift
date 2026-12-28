@@ -13,9 +13,9 @@
 //     the design note's "outside the axis NaN" is not what exSpy does and the pins (eels16 `shift1D` cases) say so; a NaN or zero shift leaves
 //     the pixel unchanged; `crop` keeps channels `[ceil(offset + max shift), floor(high + min shift)]`, as `shift1D`'s ilow and ihigh.
 //   - `max_shift` is a no-op in `estimate_shift1D` (clip without assignment) and `add_noise`-like options do not exist here: not offered.
-//  DEVIATION: the reference pixel of the subpixel pass is the first one the mask leaves. exSpy takes the pixel its navigator stands on (HyperSpy
-//  `reference_indices=None`), (0, 0) unless the user moved it, also when that pixel is masked; an empty one then moves every other spectrum by the
-//  whole window. With pixel 0 unmasked, and without a mask, both are pixel 0. No other deviation in the numbers. The correlation is the direct dot-product form (`vDSP_dotprD` per lag), the order NumPy's `correlate` uses.
+//  DEVIATION: unless the caller names one (`referencePixel`, exSpy's `reference_indices`), the reference of the subpixel pass is the first pixel
+//  the mask leaves. exSpy takes the pixel its navigator stands on, (0, 0) unless the user moved it, also when that pixel is masked; an empty one
+//  then moves every other spectrum by the whole window. With pixel 0 unmasked both are pixel 0. No other deviation in the numbers. The correlation is the direct dot-product form (`vDSP_dotprD` per lag), the order NumPy's `correlate` uses.
 //
 
 import Foundation
@@ -35,11 +35,14 @@ public nonisolated struct ZeroLossAlignmentOptions: Sendable, Equatable {
     public var crop: Bool = true
     /// HyperSpy `number_of_interpolation_points` (the upsampling factor is this plus one).
     public var interpolationPoints: Int = 5
+    /// The pixel (row by row) the subpixel pass compares every other with, HyperSpy `reference_indices`. Name one with a clear zero-loss peak
+    /// when the first has none: the correlation with an empty or a noise spectrum moves the whole map. nil: the first pixel the mask leaves.
+    public var referencePixel: Int?
 
     public init(calibrate: Bool = true, subpixel: Bool = true, signalRangeEV: ClosedRange<Double>? = nil, crop: Bool = true,
-                interpolationPoints: Int = 5) {
+                interpolationPoints: Int = 5, referencePixel: Int? = nil) {
         self.calibrate = calibrate; self.subpixel = subpixel; self.signalRangeEV = signalRangeEV; self.crop = crop
-        self.interpolationPoints = interpolationPoints
+        self.interpolationPoints = interpolationPoints; self.referencePixel = referencePixel
     }
 }
 
@@ -125,7 +128,10 @@ public nonisolated enum EELSAlignment {
     // MARK: Alignment
 
     /// exSpy `align_zero_loss_peak(calibrate, also_align, subpixel, mask, signal_range, crop, number_of_interpolation_points)`. The subpixel pass
-    /// compares every pixel with the first one that is not masked (exSpy: with (0, 0), masked or not, unless the user names another).
+    /// compares every pixel with `referencePixel`, by default the first one that is not masked (exSpy: (0, 0), masked or not).
+    ///
+    /// The search window is used three times with the same energies, before and after the axis moves, as in exSpy: with `calibrate`, one that
+    /// holds the zero-loss peak only where the file first puts it (a peak at -8 eV, a window of -12 to -4 eV) has lost it after the first pass.
     ///
     /// Memory (SpectroKit#94): the counts are shifted and cropped in place, at their own precision (a float32 cube is written back as
     /// float32, as NumPy writes into a float32 array), so the alignment holds one cube, not three. The images are taken: a caller that
@@ -141,6 +147,7 @@ public nonisolated enum EELSAlignment {
         for i in alsoAlign.indices where alsoAlign[i].nx != nx || alsoAlign[i].ny != ny { throw EELSAlignmentError.alsoAlignShapeMismatch(index: i) }
         try validate(interpolationPoints: options.interpolationPoints, channels: channels)
         if let r = options.signalRangeEV, !(r.lowerBound < r.upperBound) { throw EELSAlignmentError.invalidOption("the search window is empty") }
+        if let p = options.referencePixel, !(0..<pixels).contains(p) { throw EELSAlignmentError.invalidOption("the reference pixel \(p) is outside the image") }
 
         // The counts move into the working spectra and the images are let go, so each cube is held once and written in place.
         var main = RawSpectra(consume image)
@@ -202,8 +209,8 @@ public nonisolated enum EELSAlignment {
             if !(start > axis.lowValue) { start = axis.lowValue }
             if !(end < axis.highValue) { end = axis.highValue }
             if pixels > 1 {
-                // `zlpc0` has a centre, so some pixel is not masked: the first of them is the reference.
-                let reference = mask?.firstIndex(of: false) ?? 0
+                // `zlpc0` has a centre, so some pixel is not masked.
+                let reference = options.referencePixel ?? mask?.firstIndex(of: false) ?? 0
                 let fine = try estimate(main, fromEV: start, toEV: end, referencePixel: reference, interpolationPoints: options.interpolationPoints,
                                         mask: mask, cancelled: cancelled, progress: progress.map { p in { @Sendable f in p(0.4 + 0.4 * f) } })
                 let kept = try shifted(&main, by: fine, crop: options.crop, cancelled: cancelled)
