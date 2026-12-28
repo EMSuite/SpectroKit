@@ -19,6 +19,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated struct SDDEfficiency: DetectorEfficiency {
     package var goldNm = 0.0

@@ -1,7 +1,7 @@
 //
 //  QuantElementData.swift
-//  Role: Atomic weight and bulk density per element for the quantification code
-//        (weight <-> atomic conversion, the Cliff-Lorimer mass thickness).
+//  Role: Atomic weight and bulk density per element for the quantification code of both halves: EDS (weight <-> atomic conversion, the
+//        Cliff-Lorimer mass thickness) and EELS (weight percent, `EELSQuantification.atomicMasses`). One table, so they cannot differ.
 //
 //  Values are eXSpy 7185a4d1 `material/elements_general_properties.json` (GPL-3.0,
 //  upstream provenance "unknown" in its own metadata), Z = 1...95, copied so the

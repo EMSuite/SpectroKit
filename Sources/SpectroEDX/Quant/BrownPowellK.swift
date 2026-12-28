@@ -23,6 +23,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated protocol IonisationCrossSection: Sendable {
     /// e.g. "Brown-Powell, <citation>, eq. N".

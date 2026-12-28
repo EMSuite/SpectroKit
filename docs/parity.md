@@ -48,7 +48,7 @@ The macos-26 runner at `0653404` refuted cross-CPU bit parity for the Savitzky�
 | Line-profile pooling (`SpectrumLineProfile`, hard) | pinned | scikit-image 0.26.0 `measure.profile_line(order=0, linewidth=w)` on axis-parallel lines, odd width on a pixel line and even width on a half-pixel line: exact (gap 0); oblique, polyline, fractional and off-grid paths pinned to a NumPy transcription of the kit's geometry (gap 0); `SpectrumToolsPinsTests` |
 | Line-profile pooling (`.bilinear`) | pinned | `profile_line(order=1, linewidth=w)`, integer width, oblique line inside the image, `spacing = length / (n - 1)`: 2.4e-15 relative (bound 1e-12) |
 | Savitzky-Golay smoothing (`SpectrumSmoothing.savitzkyGolay`) | pinned | `scipy.signal.savgol_filter(x, w, p, mode)` for interp, mirror, nearest, constant, wrap and HyperSpy 2.4.0 `smooth_savitzky_golay`: 5.8e-13 relative (bound 1e-9, SciPy `assert_allclose` default rtol is 1e-7); derivatives not offered; not bit for bit (unlike the EELS threshold derivative) |
-| EELS per-edge windows (`EdgeWindows`, `EELSModelFit.fit(edgeWindows:)`, `EELSBackground.preview`) | regression tested | the convention is GMS's and eels.info's (a power law on a window below each edge, the edge fitted on a signal window above it); no Python parity for the windowing, planted truth only (`EdgeWindowsTests`: C K, N K, O K 3:1:2 recovered to 4 %, the one-range fit 30 % off; with `stripPrecedingEdges` (off by default: on the real a-C maps the convolved C K model over-strips O K) each fitted edge is stripped before the next, so N K inside the C K tail is recovered to 3 % where an unstripped fit reads 75 % low; two edges 85 eV apart take a fallback background window with a note); each edge also carries `intensityStd`, a statistical 1σ from Poisson counts and the background (A, r) sandwich covariance (the concept of Egerton's h factor; nil with stripping after the first edge), tested against a numerical propagation to 1e-3 and, as a Monte Carlo of one seeded fixture at high counts with stripping off, against the scatter of 300 noisy realizations within 15 %; the power law's two-area estimate in `preview` is HyperSpy's (pinned elsewhere); `validation: "none"` |
+| EELS per-edge windows (`EdgeWindows`, `EELSModelFit.fit(edgeWindows:)`, `EELSBackground.preview`) | regression tested | the convention is GMS's and eels.info's (a power law on a window below each edge, the edge fitted on a signal window above it); no Python parity for the windowing, planted truth only (`EdgeWindowsTests`: C K, N K, O K 3:1:2 recovered to 4 %, the one-range fit 30 % off; with `stripPrecedingEdges` (off by default: on the real a-C maps the convolved C K model over-strips O K) each fitted edge is stripped before the next, so N K inside the C K tail is recovered to 3 % where an unstripped fit reads 75 % low; two edges 85 eV apart take a fallback background window with a note); each edge also carries `intensityStd`, a 1σ from Poisson counts and the background (A, r) sandwich covariance (the concept of Egerton's h factor; nil with stripping after the first edge), each part times the reduced χ² of its own window where that is above 1 ("Errors that grow with a bad fit", below), tested against a numerical propagation to 1e-3 and, as a Monte Carlo of one seeded fixture at high counts with stripping off, against the scatter of 300 noisy realizations within 15 %; the power law's two-area estimate in `preview` is HyperSpy's (pinned elsewhere); `validation: "none"` |
 | Gaussian smoothing | pinned | `scipy.ndimage.gaussian_filter1d(sigma, truncate=4, mode)` all five modes: 8e-16 relative |
 | Moving average | pinned | `scipy.ndimage.uniform_filter1d(size, mode)` all five modes, odd and even sizes: 2.9e-15 relative |
 | Sparse region transport (`MaskTransport.regions`) | regression tested | equals the dense `transport(mask:)` of each region: overlap, footprints, reports, pooled spectra exact; also against `registration-pins.json` (2e-12) |
@@ -66,19 +66,19 @@ absorption loop must stop on the same iteration.
 
 | state | EDS | EELS | shared | all |
 |---|---|---|---|---|
-| present | 25 | 24 | 10 | 59 |
+| present | 26 | 25 | 12 | 63 |
 | partial | 8 | 2 | 0 | 10 |
 | missing | 13 | 9 | 1 | 23 |
 | not planned | 4 | 4 | 0 | 8 |
-| rows | 50 | 39 | 11 | 100 |
+| rows | 51 | 40 | 13 | 104 |
 
 Recounted from the rows themselves at 0.10.0 (a script over the seven-column tables; it reproduces the 0.8.1 summary of 88 rows exactly). The 0.9.0 summary had not been
 recounted after the 0.9.0 EELS rows were added, so the EELS column moves by more than the 0.10.0 changes alone (Richardson-Lucy now present, the MLLS fit added); the EDS column gains
 four rows (sum and escape peaks, k-factor import, sigma on wt% and at%, the per-region result). The three-column tables above (CI portability, with the new line-profile,
 smoothing and sparse-transport rows) are not part of this count.
 
-Of the present rows: BIT 10, TOL 34, DEV 8, NOPIN 5, and two rows with their own code (EXACT, NP). By priority: study 67 rows
-(52 present, 15 partial or missing), useful 25,
+Of the present rows: BIT 11, TOL 34, DEV 9, NOPIN 5, NO 2, and two rows with their own code (EXACT, NP). By priority: study 69 rows
+(55 present, 14 partial or missing), useful 27,
 not planned 8.
 
 Before this audit (0.7.1): 88 rows, 8 BIT, 21 TOL, 7 DEV, 10 PART, 2 NOPIN, 32 NO, 8 NP. 0.8.0 makes quantification public (7 rows from package or missing to public present or deviating).
@@ -144,6 +144,7 @@ differ from raw SciPy where the CPU-dependent tie rule says so.
 | exSpy / HyperSpy | SpectroKit | state | code | priority | upstream tolerance (test file) | evidence |
 |---|---|---|---|---|---|---|
 | `quantification(method="CL")` | `EDXQuantification.quantify`, `.quantifyMaps` with `.cliffLorimer(kFactors:thicknessNm:)` (public, 0.8.0); `CliffLorimer` (package); `PooledQuantifier.run` (pooled spectrum, unchanged) | present | TOL | study | `test_eds_tem.py::test_quant_lorimer*` atol 1e-3 on percent | EDXQuantificationTests `everyRunMatchesExspy`: 36 runs x 12 pixels (tight-convergence runs compared at 1e-5) of exSpy's own `quantification`, atol 1e-3 percent; EDSQuantPinsTests (at least 10 cases, 1e-9). Typed k-factors; a single line above the floor is a refusal unless `singleLine: .exspyHundredPercent` |
+| (none) a typed density in the CL mass thickness | `EDXQuantificationSetup.densityGPerCm3`, `QuantificationMethod.densityGPerCm3` | present | DEV | study | none: exSpy's `CL_get_mass_thickness` always takes the weight mean of the element densities | `TypedDensityTests` on `edx-density-exspy.json` (exSpy 0.3.2 run with its rule; planted films of six compounds): without a density the kit equals exSpy; with it the planted at% come back in all 18 cases. See "Oxides" below |
 | `quantification(method="zeta")` | `EDXQuantification.quantify`, `.quantifyMaps` with `.zeta(zetaFactors:)` (public, 0.8.0); `ZetaFactor` (package) | present | TOL | study | `test_quant_zeta` atol 1e-3 | `everyRunMatchesExspy` (percent atol 1e-3, mass thickness rtol 1e-7, with absorption rtol 1e-5); `testZetaWithoutAbsorption` (1e-9). Dose = live time x beam current / e, per pixel when `liveTimesSeconds` is given |
 | `quantification(method="cross_section")` | `EDXQuantification.quantify`, `.quantifyMaps` with `.crossSection(sectionsBarn:probeAreaNm2:)` (public, 0.8.0) | present | TOL | study | `test_quant_cross_section*` atol 1e-3 | `everyRunMatchesExspy` (atomic percent atol 1e-3, atoms rtol 1e-7, with absorption 1e-5: exSpy's atoms lag its last composition update by 4e-6); `testZetaAndCrossSectionPins` (hand-recorded, 1e-9). The fixture-driven set is the gap the old audit listed, now closed |
 | `absorption_correction=True`, `get_abs_corr_zeta`, `get_abs_corr_cross_section` (iteration to convergence) | `EDXAbsorptionSetting` on any `EDXQuantificationSetup` (public, 0.8.0); `AbsorptionCorrection` (package); the four-detector geometry stays package | present | DEV | study | `test_quant_lorimer_ac`, `test_quant_zeta`, `test_quant_cross_section_ac` atol 1e-3 (1e-5 between equal routes) | `everyRunMatchesExspy` absorption runs (percent atol 1e-3 as exSpy; the per-pixel iteration agrees with exSpy's image-wide one to better than 1e-9 on the pinned cases); EDSQuantPinsTests iteration-for-iteration on `.exspySigned`. Registered deviation: absolute convergence criterion by default |
@@ -182,7 +183,8 @@ differ from raw SciPy where the CPU-dependent tie rule says so.
 
 | exSpy / HyperSpy | SpectroKit | state | code | priority | upstream tolerance (test file) | evidence |
 |---|---|---|---|---|---|---|
-| `EELSSpectrum.add_elements`, `generate_subshells`, `edges_at_energy`, `print_edges_near_energy`; `utils.eels.get_edges_near_energy`, `get_info_from_edges` | none | missing | NO | study | `tests/signals/test_eels.py::TestEdges*` (exact printed lists) |  |
+| `utils.eels.get_edges_near_energy(energy, width, only_major, order)` | `EELSEdgeTable.edges(nearEV:width:onlyMajor:order:)` | present | BIT | study | `tests/signals/test_eels.py::TestEdges*` (exact printed lists) | `EELSEdgeProposerTests`: 120 look-ups on `eels-edges-near-exspy.json` (exSpy 0.3.2), the same names in the same order |
+| `EELSSpectrum.add_elements`, `generate_subshells`, `edges_at_energy`, `print_edges_near_energy`; `utils.eels.get_info_from_edges` | none | missing | NO | study | `tests/signals/test_eels.py::TestEdges*` (exact printed lists) |  |
 | the edges database (`eels_binding_energies.json`: onsets, major and minor edges) | `CoreLossEdge.bundled`: 20 edges (C, N, O K at 284, 401, 532 eV; K of Mg, Al, Si; L1, L2, L3 of Mg, Al, Si, Fe, Cu) | partial | PART | study | `tests/misc/test_gos.py::test_binding_energy_database` (exact) | EdgeTablePinsTests `testNewEdgesEqualExSpy` (onsets, occupancy ratios) |
 | `EELSSpectrum.set_microscope_parameters` (E0, alpha, beta, ...) | `EELSMicroscope` (E0, convergence, collection) | partial | PART | study | no numeric test; `tests/signals/test_eels.py` metadata checks | `EdgeEdgeCaseTests` `testRefusals`; no metadata tree |
 
@@ -227,7 +229,7 @@ differ from raw SciPy where the CPU-dependent tie rule says so.
 | `create_model`, `EELSModel.fit(kind="smart")` (power-law background + dft edges, twins, low-loss convolution of the edges, `start_energy`) | `EELSModelFit.fit`, `EELSModelResult.modelCurve(pixel:)` | present | DEV | study | none upstream for `fit`; kit decision: intensities within rtol 1e-3 of exSpy's converged values, model curve within 1e-4 of its maximum | ModelPinsTests `testSmartFitEqualsExSpy` (5 images, noise-free and Poisson-noisy, K and L, two masters, convolved: intensities 3e-5, curve 5e-6 of the maximum measured); EELSModelFitTests `testFitRecoversPlantedIntensities` (planted intensities 5e-4, noise-free 1e-9). DEVIATION: variable projection (NNLS for A and the intensities, grid + Brent for r in [0, 10]) instead of exSpy's LM, which stops 1e-4 short; only the last cascade stage is solved (the whole range, last channel left out, as exSpy). Twins by element and family (exSpy: by element). An edge onset outside the fit range is refused (exSpy turns one below the range into background). Not offered: fine structure, free onset energy, `append`/`remove`/`enable`/`disable`/`fix`/`free`, other background components |
 | `EELSModel.two_area_background_estimation`, `fit_background`, `quantify` | `EELSModelFit.twoAreaBackground`, `.fitBackground`, `EELSModelResult.quantifyText(pixel:)` | present | TOL | study | `test_eelsmodel.py::test_two_area_powerlaw_estimation_*` allclose defaults; `test_quantify` text | ModelPinsTests `testTwoAreaBackgroundEqualsExSpy` (A, r 1e-7), `testFitBackgroundEqualsExSpy` (noise-free 1e-6; noisy: r 0.02, A 10 %: A and r trade off along a valley exSpy's LM leaves early), the quantify lines in `testSmartFitEqualsExSpy`. `resolve_fine_structure`, `remove_fine_structure_data` and the fine-structure switches: none, missing |
 | `Model1D.fit(optimizer="lstsq")` on the EELS model with the power-law exponent fixed (the multiple linear least squares; `p_std` from `_calculate_covariance`; `set_signal_range`) | `EELSMLLS.fit`, `EELSMLLSResult.modelCurve(pixel:)`, `EELSQuantification.composition(_: EELSMLLSResult, ...)` | present | TOL | study | `exspy/tests/models/test_linear_model.py::test_convolved_and_std_error` (lstsq against LM, `assert_allclose` defaults on values and `p_std`); the same defaults here, rtol 1e-7 | MLLSPinsTests `testMLLSEqualsHyperSpyLstsq` (14 runs: Fe L twin, C N O K, Fe + Cu two masters, Fe L with the low-loss convolution; whole axis and an explicit window; exponent planted or from the two-area estimate; A, intensities, `p_std`, RSS, dof, window indices, curve: worst 1.1e-4 of the allowance; the noise-free planted-exponent run, whose residual is rounding noise, compared at the noise floor: RSS < 1e-20 of the data's sum of squares, standard error < 1e-9 of the amplitude); EELSMLLSTests (planted recovery, errors against the scatter of 300 Gaussian-noise realisations within 12 %, badly scaled columns, references, window, refusals, masks, composition). DEVIATIONS: columns scaled to unit length (numpy's `lstsq(rcond=None)` drops the power law for a low loss of area 1e6); a singular design is `.fitFailed` (HyperSpy: `LinAlgError`); the unconstrained fit can return a negative intensity (as `lstsq`); its composition counts an amount at or below zero as not detected (0 at% and 0 wt%, `notDetected`) and normalises the others, a kit decision consistent with the non-negative model fit (exSpy has no EELS composition; its EDS Cliff-Lorimer passes a negative line through as a negative fraction once two lines exceed its 0.1 floor) (`testCompositionWithNegativeAbsentElementKeepsTheOthers`). The standard errors assume constant variance (HyperSpy's too): on Poisson data they overstate the background's amplitude error (7x on the pinned Fe L spectrum). Reference shapes (`references`) have no HyperSpy counterpart pinned (planted truth only). Not offered: weights, `ols` / `nnls` / `ridge`, a free exponent (that is `EELSModelFit.fit`) |
-| (kit) `EELSQuantification.composition`, `LowLossSpectrumImage.sum(mask:)`, `CoreLossSpectrumImage.sum(mask:)` | same | present | NP | study | not in exSpy (macTEM design 2.3): at% and wt% from the master intensities with the kit's atomic masses; the masked-in spectra added channel by channel | EELSModelFitTests `testCompositionFromFittedIntensities`, `testRegionSumAndItsFit` |
+| (kit) `EELSQuantification.composition`, `LowLossSpectrumImage.sum(mask:)`, `CoreLossSpectrumImage.sum(mask:)` | same | present | NP | study | not in exSpy (macTEM design 2.3): at% and wt% from the master intensities with exSpy's atomic weights (`QuantElementData`, the EDS side's table; before, eight elements typed by hand); the masked-in spectra added channel by channel | EELSModelFitTests `testCompositionFromFittedIntensities`, `testRegionSumAndItsFit`; `EELSCompositionTests` (planted YAlO₃; every element with a bundled edge has a mass) |
 | `EELSCLEdge.function` (energy-differential cross section, dft GOS, K shell) | `EELSEdgeQuantification.differentialCrossSection` (public), `EdgeCrossSection` (package) | present | TOL | study | `tests/components/test_eels_cl_edge.py` rtol 5e-7 (model restore); GOS values exact tables | EdgePinsTests `testCrossSectionEqualsExSpyOnTheGrid` (192 cases x 3 scales x 4 widths: cross section 1e-10 bound, 7e-16 measured), `testSplineAndQLimitsEqualExSpy`; second oracle `testCrossSectionWithinThreePercentOfPyEELSMODEL` (72 cases). The 17 task-16 edges (K of Mg, Al, Si; L1, L2, L3 of Mg, Al, Si, Fe, Cu; Al as the combined L2,3): EdgeTablePinsTests `testBundledTablesAreBitExact` (table sha256, float32 bytes) and `testNewEdgesEqualExSpy` (2 settings each; angle 0, qint 5e-16, function 6e-16 measured against the 1e-14 / 1e-12 / 1e-10 bounds). Every other K, L and M edge exSpy builds with the dft GOS (0.12.0: 383 edges from 231 tables, the pack `dft-gos-tables.bin`): EdgePackPinsTests `testBundledTablesAreBitExact` (all 231 tables, sha256) and `testOneEdgePerShellEqualsExSpy` (B K; Ti L1, L2, L3; Zr M2, M3; Ba M4, M5; 2 settings each: angle 0, qint 3e-16, function 6e-16 measured). Registration: design note eels-slice-2, archived in the suite's private folder |
 | `EELSCLEdge` with `GOS="Hartree-Slater"` | none | not planned | NP | not planned: Gatan's Hartree-Slater tables are never shipped | `tests/misc/test_gos.py::test_hartree_slater_gos` | Gatan's tables are never shipped (design note eels-slice-2, section 1, archived in the suite's private folder) |
 | `EELSCLEdge` with `GOS="hydrogenic"` | none | missing | NO | useful | `test_eelsmodel.py::test_gos_hydrogenic`, `tests/misc/test_gos.py` (errors for M shells) |  |
@@ -277,6 +279,58 @@ Cliff and Lorimer 1975. This table is not part of the seven-column count above; 
 | Continuum Si dead-layer term: no Python counterpart (eXSpy models no detector efficiency); the factor exp(-mu_Si rho t) is the dead-layer term of `SDDEfficiency` (EPQ); validation: none | `ContinuumDeadLayer`, `FitPolicy.continuumDeadLayer`, `PooledQuantification.continuumDeadLayerMicrons` | present | NO | useful | none (no reference; planted truth only) | `ContinuumDeadLayerTests` on `eds-dead-layer-truth.json` (`tools/edx-sim/dead_layer_sim.py`, 0.3 µm): the transmission equals the SDD model's factor (1e-12) and the simulator's (1e-9); a typed thickness reduces the dead layer Si shift (+148 counts, 2.2 sigma, to -63, 0.9 sigma); Si within the planted tolerance off, typed and fitted; the fitted thickness is not neutral on the pool without a dead layer (0.21 µm, Si -2.3 sigma), so off by default |
 | Line shape with tail: no Python counterpart (exSpy fits Gaussians); the formula is PyMca's Hypermet short tail; validation: none until measured on a standard | `LineTail`, `FitSettings.lineTail`, `FitPolicy.lineTail`, `TailEstimate.measure` | present | NO | useful | none (no reference; planted truth only) | `LineTailTests` (a planted tail: the tail model reads Mg within 1 % and closer than the Gaussian; `measure` finds f and beta; a tiny slope stays finite) |
 
+## Errors that grow with a bad fit
+
+HyperSpy multiplies the variance of every least-squares parameter by the residual sum of squares over the degrees of freedom
+(`BaseModel._calculate_parameter_std`, `_calculate_covariance`, 2.4.0), so its errors grow with the misfit. exSpy's window
+quantification gives no error at all. For Gatan's DigitalMicrograph no published formula was found (28 Dec 2026), so nothing is claimed
+to match it. The kit does what HyperSpy does, in three places: the MLLS fit (always did, equal to HyperSpy's `p_std`), the EDS fit's
+net counts and everything computed from them (`PooledQuantification.Row.misfitFactor`), and the EELS edge with its own windows
+(`EdgeIntensityPixel.intensityStd`, with `signalChi2` and `backgroundChi2`). Two departures in the last two: a χ²ᵣ below 1 does not shrink the
+error (the counts' Poisson variance is known), and an EDS line also takes the χ²ᵣ of the channels around it (1.5 FWHM either side) where
+chance does not explain it (once in 1000 lines), because one missing line is lost in the average over a whole spectrum.
+
+**The rule has a limit.** It takes the misfit as random from channel to channel. A missing peak is not: with one planted on O K the
+intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 8440 ± 2995
+counts where 96 are planted. So the result also says in words that the value can be off by more than its error, to be shown with the
+number. EDS (`PooledQuantification.warnings`): from an enlargement of 1.2 on. EELS (`EELSModelResult.fitWarnings(pixel:)`,
+`signalMisfit`, `backgroundMisfit`): when a window's χ² is one that a right model reaches once in 1000 times, per channel or summed over 8
+blocks of channels; on the signal window the error of the extrapolated background is part of the right model. Counted on planted EELS
+spectra: a broad bump that puts O K 34 % off is caught in 38 of 40, a peak under the background window and a sharp peak at few counts in
+40 of 40; the right model is warned about in at most 3 of 1000 per window (C, N, O, Al K, Ni and Cu L3, the last two with the short
+background windows that a neighbouring edge leaves). At few counts noise can drive the exponent onto a bound; the error then leaves the
+slope out and is too small, which has its own sentence. A fault that looks
+like background or like the edge itself cannot be seen in χ² and gets no warning. The MLLS fit has the enlarged error but no warning of
+its own. Tests: `DemoEDXPoolTests.aWrongModelHasALargeSigma`, `aModestFaultIsWarnedAbout`, `EdgeWindowsTests.testAWrongModelHasALargeSigma`,
+`testTheWarningFindsWrongModelsAndLeavesRightOnesAlone`; for the right model the scatter test (`testIntensityStdMatchesTheScatter`) holds as before.
+
+## How far the EELS cross sections may be off
+
+The error on an EELS intensity is the fit's alone. An at% or a ratio also carries the error of the computed cross sections, which is
+often larger. `EELSCrossSectionUncertainty` gives it apart: 5 % for a K edge, 15 % for an L edge, so 7 % on a ratio of two K edges and
+16 % on K to L; nothing for M edges, where the source says "even greater" and gives no figure. Source: Craven et al., Ultramicroscopy
+170 (2016) 113 (doi:10.1016/j.ultramic.2016.08.012), introduction and conclusions, after Egerton's book. That paper measured its own
+carbides and nitrides closer than that (ratios of 0.98 to 1.02 to Hartree-Slater), and Egerton (J. Res. NBS 93 (1988) 372) gives about
+10 % for hydrogenic K edges. The figures are for those cross sections, not for the dft table used here, and nothing here was measured.
+
+## Oxides: the density in the EDS absorption correction
+
+exSpy's mass thickness takes the weight mean of the element densities, O, N, F and Cl as gases: MgO comes out at 1.08 g/cm³ instead of
+3.58. On planted 100 nm films exSpy's rule then reads Mg 51.8 at% in MgO (truth 50), Al 42.3 in Al₂O₃ (40), O 64.9 in SiO₂ (66.7),
+O 62.4 in TiO₂ (66.7), O 51.7 in SrTiO₃ (60), N 52.1 in Si₃N₄ (57.1); with the compound's density typed every one is right. The rule stays
+the default because it is exSpy's; a density is typed (SpectroKit#62), and an oxide without one is warned about. The correction is that
+of a flat film. The real MgO particle of the issue reads Mg 48.5 at% without correction, 47.7 with exSpy's rule and about 46.2 with
+3.58 g/cm³ (truth 50): there the right density moves the value further away. X-rays also leave a compact particle through its sides, and
+the k-factor there is computed, not measured; which of the two it is has not been shown.
+
+## A weak line below a strong one: Mg beside Al
+
+On the simulated AlMgSi pools (Mg 0.6 at%, Al Kα about 300 times stronger, no noise) Mg Kα reads 72 to 77 % too high with the default
+background (exSpy's polynomial) and no tail, 59 to 64 % with a measured tail, and 16 to 43 % too low with the continuum split at the Al K edge. χ²ᵣ hardly shows
+it, so the error cannot; the result warns about any quantified line within 4 FWHM below a line at least 50 times stronger
+(SpectroKit#60). With a calibrated tail and the split continuum every pool is right to 5 % but the matrix map (-14 %): that pool holds a
+little Ga (138 counts of Lα at 1.10 keV), and with Ga in the fit it is right to 5 % too.
+
 ## Readers
 
 Opening a file is not SpectroKit's job. The readers, and parity with RosettaSciIO, live in FormatoKit (`FormatoDM` for Gatan
@@ -289,7 +343,11 @@ loader was never run as an oracle (its `sparse` dependency is not installed in t
 
 ## In SpectroKit with no exSpy counterpart
 
-Not parity items, listed so nobody looks for a pin: the element proposer (the identification loop of docs/design/auto-id-tem.md, written
+Not parity items, listed so nobody looks for a pin: the EELS edge proposer (`EELSEdgeProposer`, SpectroKit#87: onsets above a power law, named from
+exSpy's table within exSpy's 10 eV window; tests `EELSEdgeProposerTests`: 82 of 82 planted major edges found and 77 named first, nothing proposed on
+200 bare noisy backgrounds, ten public spectra; two thresholds, significance 10 and 4 eV, were set after looking at those public
+spectra, so they are no independent check; on four magnetite files whose axis is 20 eV and more off it says the axis looks wrong, and
+names can be wrong there), the element proposer (the identification loop of docs/design/auto-id-tem.md, written
 from Newbury and Ritchie's published method with AutoEMX's documented defaults: `IdentificationThresholds`, every default as published;
 departures stated there: the weighted fit inside the loop, the choice by the gain at the peak, the confirmation line as a residual peak
 within one σ, the overlap check not yet; Currie detection limit on the fit's own null variance),

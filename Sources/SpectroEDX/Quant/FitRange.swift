@@ -190,7 +190,7 @@ public nonisolated enum FitRangeSensitivityCheck {
         var moves: [FitRangeSensitivity.Move] = []
         for row in q.rows where row.failure == nil {
             guard let new = after.rows.first(where: { $0.element == row.element && $0.failure == nil }) else { continue }
-            moves.append(.init(element: row.element, group: row.groupID, before: row.net, sigma: row.sigma, after: new.net))
+            moves.append(.init(element: row.element, group: row.groupID, before: row.net, sigma: row.sigma / row.misfitFactor /* counting only */, after: new.net))
         }
         progress?(1)
         return FitRangeSensitivity(alternativeToKeV: to, moves: moves)

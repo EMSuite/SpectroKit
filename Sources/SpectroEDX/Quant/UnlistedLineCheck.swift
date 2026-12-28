@@ -24,7 +24,7 @@
 //      synthetic seeds (Lu M-alpha at 1.08 L_D). So a candidate is always NAMED, and at% is withheld only when the refit
 //      shows it matters to a quantified net.
 //
-//  The sigma of the bar is the row's reported sigma (`PooledQuantification.Row.sigma`, the fit covariance: counting only).
+//  The sigma of the bar is the row's reported sigma (`PooledQuantification.Row.sigma`) without its `misfitFactor`: counting only.
 //  The refit reuses the reported fit's axis refinement (same axis, same width), so only the element set differs.
 //  The nets, at%, wt% and the k-free ratios all stay: the caveat says what moves them.
 //  Excluded: elements a person switched Off (role `.off` in the method, recorded by the replay step): the same rule as
@@ -304,10 +304,11 @@ public nonisolated enum UnlistedLineChecker {
         var largest: (move: UnlistedLineCheck.Move, ratio: Double)?
         for row in q.rows where row.failure == nil {
             guard let new = after.rows.first(where: { $0.element == row.element && $0.failure == nil }) else { continue }
-            let move = UnlistedLineCheck.Move(element: row.element, before: row.net, after: new.net, sigma: row.sigma)
+            let sigma = row.sigma / row.misfitFactor     // counting only: an unlisted line makes the fit bad, and must not hide behind the larger sigma
+            let move = UnlistedLineCheck.Move(element: row.element, before: row.net, after: new.net, sigma: sigma)
             let delta = abs(new.net - row.net)
-            if delta > rules.moveSigmaFactor * row.sigma { moves.append(move) }
-            let ratio = row.sigma > 0 ? delta / row.sigma : (delta > 0 ? .infinity : 0)
+            if delta > rules.moveSigmaFactor * sigma { moves.append(move) }
+            let ratio = sigma > 0 ? delta / sigma : (delta > 0 ? .infinity : 0)
             if ratio > (largest?.ratio ?? -1) { largest = (move, ratio) }
         }
         progress?(1)

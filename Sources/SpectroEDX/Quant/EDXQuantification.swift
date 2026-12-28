@@ -21,6 +21,7 @@
 //   * `navigationMask` excludes a pixel (composition 0) for every method; exSpy applies its mask to Cliff-Lorimer only. exSpy's default
 //     `navigation_mask=1.0` builds a vacuum mask itself (`vacuum_mask`); here the caller passes the mask.
 //   * Cross section without absorption also returns the mass thickness (exSpy does not).
+//   * `densityGPerCm3` replaces exSpy's mean of the element densities in the mass thickness (SpectroKit#62); nil keeps exSpy's rule.
 //   * Factors, thickness and the convergence settings must be finite and positive; negative or non-finite intensities fail the pixel.
 //   * Quantification is `validation: "none"` (`EDXQuantification.validation`) until a standard of known composition is
 //     measured; agreement with eXSpy is agreement, not truth.
@@ -70,9 +71,19 @@ public nonisolated struct EDXQuantificationSetup: Sendable, Equatable {
     /// One live time in seconds for every pixel (zeta and cross section); `liveTimesSeconds` of the call overrides it.
     public var liveTimeSeconds: Double?
     public var singleLine: SingleLineRule
+    /// The specimen's density in g/cm^3 (MgO 3.58), for Cliff-Lorimer with a thickness: the mass thickness is then this density times the
+    /// thickness, in the absorption correction and in `massThickness`. Nil (default) is exSpy's rule, the weight mean of the element densities,
+    /// which takes O, N, F and Cl as gases and so corrects an oxide too little (MgO about 3 times, TiO2 1.5 times). Zeta and cross section measure their mass
+    /// thickness and refuse a density.
+    ///
+    /// The correction is that of a flat film: X-rays leave through its surface. On a particle not much wider than it is thick they also leave
+    /// through the sides, so the real density needs an effective thickness below the particle's height.
+    public var densityGPerCm3: Double?
 
     public init(elements: [String], method: EDXQuantificationMethod, absorption: EDXAbsorptionSetting? = nil,
-                beamCurrentNA: Double? = nil, liveTimeSeconds: Double? = nil, singleLine: SingleLineRule = .refuse) {
+                beamCurrentNA: Double? = nil, liveTimeSeconds: Double? = nil, singleLine: SingleLineRule = .refuse,
+                densityGPerCm3: Double? = nil) {
+        self.densityGPerCm3 = densityGPerCm3
         self.elements = elements; self.method = method; self.absorption = absorption
         self.beamCurrentNA = beamCurrentNA; self.liveTimeSeconds = liveTimeSeconds; self.singleLine = singleLine
     }
@@ -263,6 +274,13 @@ public nonisolated enum EDXQuantification {
         case .zeta(let z): guard good(z) else { throw QuantError.invalid("Zeta-factors must be finite and positive.") }
         case .crossSection(let c, _): guard good(c) else { throw QuantError.invalid("Cross sections must be finite and positive.") }
         }
+        if let rho = s.densityGPerCm3 {
+            guard case .cliffLorimer(_, let t) = s.method else {
+                throw QuantError.invalid("A density goes with Cliff-Lorimer; the zeta and cross-section methods measure the mass thickness.")
+            }
+            guard t != nil else { throw QuantError.invalid("A density needs the film thickness.") }
+            guard good([rho]) else { throw QuantError.invalid("The density must be finite and positive.") }
+        }
         guard factors == count else { throw QuantError.countMismatch("The number of factors must match the number of intensities.") }
         if let a = s.absorption {
             guard a.lineEnergiesKeV.count == count else { throw QuantError.countMismatch("One line energy per intensity.") }
@@ -300,12 +318,12 @@ public nonisolated enum EDXQuantification {
         case .cliffLorimer(let k, let thickness):
             if let setup = absSetup, let t = thickness {
                 let r = try AbsorptionCorrection.cliffLorimer(intensities: intensities, kFactors: k, setup: setup, thicknessNm: t,
-                                                              options: options, singleLine: s.singleLine)
+                                                              densityGPerCm3: s.densityGPerCm3, options: options, singleLine: s.singleLine)
                 wPct = r.composition; mass = r.massThickness; iterations = r.iterations
             } else {
                 wPct = try CliffLorimer.weightFractions(intensities: intensities, kFactors: k, singleLine: s.singleLine).map { $0 * 100 }
-                // exSpy `CL_get_mass_thickness`: the weight-fraction mean of the pure-element densities times the thickness.
-                mass = try thickness.map { try CliffLorimer.massThickness(weightPercent: wPct, elements: s.elements, thicknessNm: $0) }
+                // exSpy `CL_get_mass_thickness`: the weight-fraction mean of the pure-element densities times the thickness, or the typed density.
+                mass = try thickness.map { try CliffLorimer.massThickness(weightPercent: wPct, elements: s.elements, thicknessNm: $0, densityGPerCm3: s.densityGPerCm3) }
             }
         case .zeta(let z):
             let d = try dose(area: nil)

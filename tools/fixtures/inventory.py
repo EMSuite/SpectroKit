@@ -18,6 +18,9 @@ EXSPY = "third party: exSpy test data (GPL-3.0-or-later), re-encoded as raw floa
 # or a sentence naming the exact origin.
 RULES = [
     (r"SpectroEDXTests/Fixtures/eds-proposer-sim\.json", "tools/edx-sim/proposer_sim.py", ""),
+    (r"SpectroEDXTests/Fixtures/edx-density-exspy\.json", "tools/edx-density/pins.py", ""),
+    (r"SpectroEELSTests/Fixtures/eels-edges-near-exspy\.json", "tools/eels-proposer/edge_table.py", ""),
+    (r"SpectroEELSTests/Fixtures/eels-public-spectra\.json", "tools/eels-proposer/public_spectra.py", "sums of public spectra (Zenodo, CC BY 4.0; NOTICE)"),
     (r"SpectroEDXTests/Fixtures/eds-weakline-sim\.json", "tools/edx-sim/weakline_sim.py", ""),
     (r"SpectroEDXTests/Fixtures/eds-absorption-truth\.json", "tools/edx-sim/absorption_truth_sim.py", ""),
     (r"SpectroEDXTests/Fixtures/eds-realistic-l-sim\.json", "tools/edx-sim/realistic_l_sim.py", ""),

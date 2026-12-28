@@ -23,6 +23,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 /// One row of an imported table.
 public nonisolated struct ImportedKFactor: Sendable, Equatable {

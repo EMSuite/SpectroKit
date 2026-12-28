@@ -286,13 +286,7 @@ extension EELSQuantification {
     /// average of pixel compositions upward for an absent element: quantify a summed region instead. The pixel is unavailable
     /// (`noComposition`) only when no amount is above zero. No uncertainty on the percentages (open item).
     public static func composition(_ result: EELSMLLSResult, symbols: [String]) throws -> [EELSCompositionPixel] {
-        var columns: [Int] = []
-        if let dup = symbols.enumerated().first(where: { i, s in symbols[..<i].contains(s) })?.element { throw EELSModelError.symbolNotFitted(dup + " (listed twice)") }
-        for s in symbols {
-            guard let g = result.edges.firstIndex(where: { $0.element == s }), atomicMasses[s] != nil else { throw EELSModelError.symbolNotFitted(s) }
-            columns.append(g)
-        }
-        let masses = symbols.map { atomicMasses[$0]! }
+        let (columns, masses) = try Self.columns(symbols, edges: result.edges)
         return result.pixels.map { pixel in
             guard pixel.unavailable == nil else {
                 return EELSCompositionPixel(atomicPercent: [], weightPercent: [], unavailable: pixel.unavailable)

@@ -32,6 +32,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated struct BoteSalvatCrossSection: IonisationCrossSection {
     private static let bohrRadiusCm = 5.291772083e-11 * 100

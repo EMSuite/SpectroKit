@@ -27,11 +27,13 @@ level0.quantification.method.beamEnergyKeV = 4069000000000000 200
 level0.quantification.method.polynomialOrder = nil
 level0.quantification.method.lockEnergyAxis = nil
 level0.quantification.method.fitToKeV = nil
+level0.quantification.method.densityGPerCm3 = nil
 level0.quantification.rows: array 3
 level0.quantification.rows[0].element = "Al"
 level0.quantification.rows[0].groupID = "Al_Ka"
 level0.quantification.rows[0].net = 4111c961cd44f6e5 291416.45045839093
-level0.quantification.rows[0].sigma = 408a95a3deabd81e 850.7050145554856
+level0.quantification.rows[0].sigma = 40ab6299a7681d88 3505.3001053367661
+level0.quantification.rows[0].misfitFactor = 40107b5b22da2aa4 4.1204648442896179
 level0.quantification.rows[0].supported = true
 level0.quantification.rows[0].atBound = false
 level0.quantification.rows[0].isReference = true
@@ -52,12 +54,13 @@ level0.quantification.rows[0].lineNote = nil
 level0.quantification.rows[1].element = "Mg"
 level0.quantification.rows[1].groupID = "Mg_Ka"
 level0.quantification.rows[1].net = 0000000000000000 0
-level0.quantification.rows[1].sigma = 4066f4925fb83916 183.64286790829709
+level0.quantification.rows[1].sigma = 4087a58d45f94a38 756.69398112066028
+level0.quantification.rows[1].misfitFactor = 40107b5b22da2aa4 4.1204648442896179
 level0.quantification.rows[1].supported = true
 level0.quantification.rows[1].atBound = true
 level0.quantification.rows[1].isReference = false
 level0.quantification.rows[1].kFreeRatio = 0000000000000000 0
-level0.quantification.rows[1].kFreeSigma = 3f44a646de8aca63 0.00063017330565735515
+level0.quantification.rows[1].kFreeSigma = 3f65457abe078e33 0.0025966069517709077
 level0.quantification.rows[1].atomicPercent = nil
 level0.quantification.rows[1].atomicSigma = nil
 level0.quantification.rows[1].weightPercent = nil
@@ -73,12 +76,13 @@ level0.quantification.rows[1].lineNote = nil
 level0.quantification.rows[2].element = "Si"
 level0.quantification.rows[2].groupID = "Si_Ka"
 level0.quantification.rows[2].net = 409aa6dfb5d28ea2 1705.7184670352513
-level0.quantification.rows[2].sigma = 4051298bce8c7ca9 68.649158131784716
+level0.quantification.rows[2].sigma = 4071addcf2fdc84b 282.86644267209766
+level0.quantification.rows[2].misfitFactor = 40107b5b22da2aa4 4.1204648442896179
 level0.quantification.rows[2].supported = true
 level0.quantification.rows[2].atBound = false
 level0.quantification.rows[2].isReference = false
 level0.quantification.rows[2].kFreeRatio = 3f77f986224d42e2 0.0058531989678420621
-level0.quantification.rows[2].kFreeSigma = 3f2f67047234992a 0.00023958138727060127
+level0.quantification.rows[2].kFreeSigma = 3f502c8fa15977e6 0.00098718668359464848
 level0.quantification.rows[2].atomicPercent = nil
 level0.quantification.rows[2].atomicSigma = nil
 level0.quantification.rows[2].weightPercent = nil
@@ -182,19 +186,21 @@ level0.quantification.plotBackground: n 4096 sum 40f6105fb3b01d41 90373.98136912
 level0.quantification.kSet = nil
 level0.quantification.abundanceRefusal = "The computed-k data files are not available in this build."
 level0.quantification.absorption = .off
-level0.quantification.warnings: array 1
+level0.quantification.warnings: array 2
 level0.quantification.warnings[0] = "a weak line next to Al Kα reads low by ≈ 300 counts per pooled spectrum on synthetic data (cause: the Al Kα incomplete-charge tail, unmodelled until a tail is measured on an Al matrix, `TailEstimate`); unmeasured on real data. Weak-line bias measured on synthetic data: Δ = −270 ± 31 counts at 900 planted Mg Kα (generator A, no tail: continuum–line projection) and −272 ± 23 at 882 (generator S); −325 ± 38 at 3000 (A) and −226 ± 22 at 2899 (S)"
+level0.quantification.warnings[1] = "the fit misses the spectrum by more than its noise, which concerns Al, Mg, Si: the σ was enlarged for it, but the values can be off by more. Look for a missing element, or try the other background"
 level0.quantification.qualityLabel = "χ²ᵣ (Pearson)"
 level0.quantification.quality = 4030fa6d50f34c57 16.978230533026672
-level0.quantification.footerLines: array 8
+level0.quantification.footerLines: array 9
 level0.quantification.footerLines[0] = "least squares, unweighted · continuum: Kramers×Bernstein(9,5), split at 1.5596 keV (step broadened by the detector resolution); orders chosen on synthetic data · escape peaks: none (no line above the Si K edge, 1.839 keV)"
 level0.quantification.footerLines[1] = "energy axis: file -0.478 keV + 0.0050 keV/ch → refined -13.6 eV, gain +0.698 %, FWHM(Mn Kα) 130 eV"
 level0.quantification.footerLines[2] = "beam 200 kV · typed"
 level0.quantification.footerLines[3] = "fit range 0.2–20.1264 keV (default; the axis end) · 1 px pooled (synthetic)"
-level0.quantification.footerLines[4] = "σ: counting only; model choice can move a weak line by more"
-level0.quantification.footerLines[5] = "σ is counting statistics at χ²ᵣ = 1; this fit is at 17.0 (Pearson)"
-level0.quantification.footerLines[6] = "at%: not computed — The computed-k data files are not available in this build."
-level0.quantification.footerLines[7] = "absorption correction: off"
+level0.quantification.footerLines[4] = "σ: counting and misfit; model choice can move a weak line by more"
+level0.quantification.footerLines[5] = "σ is counting statistics alone where χ²ᵣ is 1 or less; this fit is at 17.0 (Pearson)"
+level0.quantification.footerLines[6] = "σ enlarged where the fit is bad: Al ×4.1, Mg ×4.1, Si ×4.1 (√χ²ᵣ of the whole fit, as HyperSpy does, or √χ²ᵣ of the channels around the line where that is larger)"
+level0.quantification.footerLines[7] = "at%: not computed — The computed-k data files are not available in this build."
+level0.quantification.footerLines[8] = "absorption correction: off"
 level0.quantification.fitSettings.elements: array 4
 level0.quantification.fitSettings.elements[0] = "Al"
 level0.quantification.fitSettings.elements[1] = "Mg"
@@ -230,7 +236,7 @@ level0.quantification.unlistedCheckPending = false
 level0.quantification.abundanceCaveat = nil
 level0.quantification.appliedSumEscape = nil
 level0.quantification.continuumDeadLayerMicrons = nil
-level0.csv-fnv = 993eaf84b3e44ec2
+level0.csv-fnv = 4c6cf0e1967819c6
 level0.rangeSensitivity = nil
 level4.quantification.method.version = 1
 level4.quantification.method.estimator = .leastSquares
@@ -260,11 +266,13 @@ level4.quantification.method.beamEnergyKeV = 4069000000000000 200
 level4.quantification.method.polynomialOrder = nil
 level4.quantification.method.lockEnergyAxis = nil
 level4.quantification.method.fitToKeV = nil
+level4.quantification.method.densityGPerCm3 = nil
 level4.quantification.rows: array 3
 level4.quantification.rows[0].element = "Al"
 level4.quantification.rows[0].groupID = "Al_Ka"
 level4.quantification.rows[0].net = 410df71458dfc91e 245474.54339558718
-level4.quantification.rows[0].sigma = 4088c729afbf3e78 792.89535474213972
+level4.quantification.rows[0].sigma = 40a2ed16c84c709f 2422.5444969069936
+level4.quantification.rows[0].misfitFactor = 400871489c7b938d 3.0553142762386813
 level4.quantification.rows[0].supported = true
 level4.quantification.rows[0].atBound = false
 level4.quantification.rows[0].isReference = true
@@ -285,12 +293,13 @@ level4.quantification.rows[0].lineNote = nil
 level4.quantification.rows[1].element = "Mg"
 level4.quantification.rows[1].groupID = "Mg_Ka"
 level4.quantification.rows[1].net = 40d804b5a13c6e31 24594.837966067895
-level4.quantification.rows[1].sigma = 4069be634c604bea 205.94962137992781
+level4.quantification.rows[1].sigma = 4083a9ed3230e76a 629.24081838804454
+level4.quantification.rows[1].misfitFactor = 400871489c7b938d 3.0553142762386813
 level4.quantification.rows[1].supported = true
 level4.quantification.rows[1].atBound = false
 level4.quantification.rows[1].isReference = false
 level4.quantification.rows[1].kFreeRatio = 3fb9a64015752c87 0.10019302867765321
-level4.quantification.rows[1].kFreeSigma = 3f4e5ce580b2644e 0.00092660146892165909
+level4.quantification.rows[1].kFreeSigma = 3f6731291072c2a3 0.0028310586963800773
 level4.quantification.rows[1].atomicPercent = nil
 level4.quantification.rows[1].atomicSigma = nil
 level4.quantification.rows[1].weightPercent = nil
@@ -306,12 +315,13 @@ level4.quantification.rows[1].lineNote = nil
 level4.quantification.rows[2].element = "Si"
 level4.quantification.rows[2].groupID = "Si_Ka"
 level4.quantification.rows[2].net = 409759a00d8267c5 1494.4063015342556
-level4.quantification.rows[2].sigma = 40507d60873a5902 65.959016615848697
+level4.quantification.rows[2].sigma = 406930d11a0abb2c 201.52552511306692
+level4.quantification.rows[2].misfitFactor = 400871489c7b938d 3.0553142762386813
 level4.quantification.rows[2].supported = true
 level4.quantification.rows[2].atBound = false
 level4.quantification.rows[2].isReference = false
 level4.quantification.rows[2].kFreeRatio = 3f78ef8c5779c38e 0.0060878259752009788
-level4.quantification.rows[2].kFreeSigma = 3f31df52631bbd48 0.00027271043209871728
+level4.quantification.rows[2].kFreeSigma = 3f4b4d85e643bab4 0.00083321607647043059
 level4.quantification.rows[2].atomicPercent = nil
 level4.quantification.rows[2].atomicSigma = nil
 level4.quantification.rows[2].weightPercent = nil
@@ -415,19 +425,21 @@ level4.quantification.plotBackground: n 4096 sum 40f559b2ac49d956 87451.16706261
 level4.quantification.kSet = nil
 level4.quantification.abundanceRefusal = "The computed-k data files are not available in this build."
 level4.quantification.absorption = .off
-level4.quantification.warnings: array 1
+level4.quantification.warnings: array 2
 level4.quantification.warnings[0] = "a weak line next to Al Kα reads low by ≈ 300 counts per pooled spectrum on synthetic data (cause: the Al Kα incomplete-charge tail, unmodelled until a tail is measured on an Al matrix, `TailEstimate`); unmeasured on real data. Weak-line bias measured on synthetic data: Δ = −270 ± 31 counts at 900 planted Mg Kα (generator A, no tail: continuum–line projection) and −272 ± 23 at 882 (generator S); −325 ± 38 at 3000 (A) and −226 ± 22 at 2899 (S)"
+level4.quantification.warnings[1] = "the fit misses the spectrum by more than its noise, which concerns Al, Mg, Si: the σ was enlarged for it, but the values can be off by more. Look for a missing element, or try the other background"
 level4.quantification.qualityLabel = "χ²ᵣ (Pearson)"
 level4.quantification.quality = 4022ab7df42f4938 9.334945326587885
-level4.quantification.footerLines: array 8
+level4.quantification.footerLines: array 9
 level4.quantification.footerLines[0] = "least squares, unweighted · continuum: Kramers×Bernstein(9,5), split at 1.5596 keV (step broadened by the detector resolution); orders chosen on synthetic data · escape peaks: none (no line above the Si K edge, 1.839 keV)"
 level4.quantification.footerLines[1] = "energy axis: file -0.478 keV + 0.0050 keV/ch → refined -1.3 eV, gain +0.074 %, FWHM(Mn Kα) 130 eV"
 level4.quantification.footerLines[2] = "beam 200 kV · typed"
 level4.quantification.footerLines[3] = "fit range 0.2–20.0108 keV (default; the axis end) · 1 px pooled (synthetic)"
-level4.quantification.footerLines[4] = "σ: counting only; model choice can move a weak line by more"
-level4.quantification.footerLines[5] = "σ is counting statistics at χ²ᵣ = 1; this fit is at 9.33 (Pearson)"
-level4.quantification.footerLines[6] = "at%: not computed — The computed-k data files are not available in this build."
-level4.quantification.footerLines[7] = "absorption correction: off"
+level4.quantification.footerLines[4] = "σ: counting and misfit; model choice can move a weak line by more"
+level4.quantification.footerLines[5] = "σ is counting statistics alone where χ²ᵣ is 1 or less; this fit is at 9.33 (Pearson)"
+level4.quantification.footerLines[6] = "σ enlarged where the fit is bad: Al ×3.1, Mg ×3.1, Si ×3.1 (√χ²ᵣ of the whole fit, as HyperSpy does, or √χ²ᵣ of the channels around the line where that is larger)"
+level4.quantification.footerLines[7] = "at%: not computed — The computed-k data files are not available in this build."
+level4.quantification.footerLines[8] = "absorption correction: off"
 level4.quantification.fitSettings.elements: array 4
 level4.quantification.fitSettings.elements[0] = "Al"
 level4.quantification.fitSettings.elements[1] = "Mg"
@@ -463,5 +475,5 @@ level4.quantification.unlistedCheckPending = false
 level4.quantification.abundanceCaveat = nil
 level4.quantification.appliedSumEscape = nil
 level4.quantification.continuumDeadLayerMicrons = nil
-level4.csv-fnv = 856377e9f80aae53
+level4.csv-fnv = 5bdfe0a4bad7573d
 level4.rangeSensitivity = nil

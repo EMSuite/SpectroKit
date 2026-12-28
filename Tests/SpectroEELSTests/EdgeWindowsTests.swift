@@ -261,6 +261,122 @@ struct EdgeWindowsTests {
         }
     }
 
+    /// Planted wrong models get a larger error and a warning; the right one gets neither. A peak at 550 eV that O K's cross section does not know (a near-edge
+    /// structure, a hidden edge) puts the intensity 40 % off. By counting alone its error would fall to 0.2 % at 100 times the dose; now it stays at 6 %.
+    /// That is still less than the 40 %, because the misfit is no noise: hence the warning.
+    @Test func testAWrongModelHasALargeSigma() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
+        func fit(_ dose: Double, extra: Double) throws -> (pixel: EdgeIntensityPixel, warnings: [String]) {
+            var rng = SplitMix(state: 7)
+            let counts = clean.counts.enumerated().map { c, y -> Double in
+                let e = 150 + 0.75 * Double(c)
+                return rng.poisson(dose * (y + extra * y * exp(-pow((e - 550) / 4, 2))))
+            }
+            let core = try CoreLossSpectrumImage(nx: 1, ny: 1, channels: axis.size, counts: counts, energyOffsetEV: 150, energyScaleEV: 0.75)
+            let r = try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, edgeWindows: defaultWindows())
+            return (r.pixels[0][2], r.fitWarnings(pixel: 0))
+        }
+        for dose in [1.0, 100] {
+            let (right, quiet) = try fit(dose, extra: 0), (wrong, warnings) = try fit(dose, extra: 1)
+            let truth = try #require(try fit(1e4, extra: 0).pixel.intensity) / 1e4 * dose
+            let relative = { (p: EdgeIntensityPixel) throws -> Double in try #require(p.intensityStd) / #require(p.intensity) }
+            #expect(abs(try #require(right.signalChi2) - 1) < 0.6, "\(dose): \(right)")
+            #expect(try #require(wrong.signalChi2) > 3, "\(dose): \(wrong)")
+            #expect(try relative(wrong) > 0.05)
+            #expect(!quiet.contains { $0.hasPrefix("O K1") }, "\(quiet)")
+            #expect(warnings.contains { $0.hasPrefix("O K1: the fit misses the counts in the signal window by more") }, "\(warnings)")
+            print("EELS wrong model, dose \(dose): off by \(wrong.intensity! / truth - 1), sigma \(try relative(wrong)), right model \(try relative(right)), chi2 \(wrong.signalChi2!)")
+        }
+    }
+
+    /// How often the warning comes, counted. On noisy spectra of the right model (100 each at a tenth, once and 100 times the dose) for at most 1 edge in 100.
+    /// At 100 times the dose only C K has the right model: the C K tail under N K and O K is no power law, N K is off by more than twice its error for it,
+    /// and the warning is due. On planted faults that move O K by more than twice its error, 40 spectra each: a broad bump (measured 38), a peak in the
+    /// background window and a sharp peak at a twentieth of the dose (measured 40 each).
+    @Test func testTheWarningFindsWrongModelsAndLeavesRightOnesAlone() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
+        func pixels(_ runs: Int, dose: Double, height: Double, at centre: Double, width: Double) throws -> EELSModelResult {
+            var rng = SplitMix(state: 11)
+            var counts: [Double] = []
+            for _ in 0 ..< runs {
+                for (c, y) in clean.counts.enumerated() {
+                    let e = 150 + 0.75 * Double(c), bump = 1 + height * exp(-0.5 * pow((e - centre) / width, 2))
+                    counts.append(rng.poisson(dose * y * bump))
+                }
+            }
+            let core = try CoreLossSpectrumImage(nx: runs, ny: 1, channels: axis.size, counts: counts, energyOffsetEV: 150, energyScaleEV: 0.75)
+            return try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, edgeWindows: defaultWindows())
+        }
+        for dose in [0.1, 1, 100] {
+            let r = try pixels(100, dose: dose, height: 0, at: 550, width: 1)
+            let warned = r.pixels.joined().filter { $0.signalMisfit == true || $0.backgroundMisfit == true }.count
+            let perEdge = (0 ..< 3).map { g in r.pixels.filter { $0[g].signalMisfit == true || $0[g].backgroundMisfit == true }.count }
+            print("EELS right model, dose \(dose): \(perEdge) of 100 C, N, O; \(warned) of 300 edges warned about, largest \(r.pixels.joined().map { $0.signalChi2! }.max()!)")
+            #expect(perEdge[0] <= 1, "dose \(dose): \(perEdge)")
+            if dose < 100 { #expect(warned <= 3, "dose \(dose): \(perEdge)") } else {
+                func mean(_ f: (EdgeIntensityPixel) -> Double, _ g: Int) -> Double { r.pixels.map { f($0[g]) }.reduce(0, +) / 100 }
+                let off = 3 * mean({ $0.intensity! }, 1) / mean({ $0.intensity! }, 0) - 1, sigma = mean({ $0.intensityStd! }, 1) / mean({ $0.intensity! }, 1)
+                print("EELS N K on the C K tail, dose \(dose): off by \(off), sigma \(sigma)")
+                #expect(abs(off) > 2 * sigma && perEdge[1] >= 90, "\(off) \(sigma) \(perEdge)")
+            }
+        }
+        for (name, dose, height, centre, width) in [("broad bump", 1.0, 0.2, 560.0, 25.0), ("peak under the background", 10, 0.3, 515, 3), ("sharp peak, few counts", 0.05, 1, 550, 3)] {
+            let r = try pixels(40, dose: dose, height: height, at: centre, width: width), right = try pixels(40, dose: dose, height: 0, at: 550, width: 1)
+            let warned = (0 ..< 40).filter { p in r.fitWarnings(pixel: p).contains { $0.hasPrefix("O K1") } }.count
+            func mean(_ r: EELSModelResult, _ f: (EdgeIntensityPixel) -> Double) -> Double { r.pixels.map { f($0[2]) }.reduce(0, +) / 40 }
+            let off = mean(r) { $0.intensity! } / mean(right) { $0.intensity! } - 1, sigma = mean(r) { $0.intensityStd! } / mean(right) { $0.intensity! }
+            print("EELS \(name): off by \(off), sigma \(sigma), warned \(warned) of 40, chi2 \(mean(r) { Double($0.signalChi2!) }) and \(mean(r) { Double($0.backgroundChi2!) })")
+            #expect(abs(off) > 2 * sigma, "\(name): the premise")
+            #expect(warned >= (name == "broad bump" ? 34 : 39), "\(name): \(warned)")
+        }
+    }
+
+    /// The right model with narrow background windows, where the extrapolated background is the larger part of the error and is shared by all signal channels:
+    /// Cu L3 after Co L3, Ni L3 after Fe L3, Al K alone and O K on a 20 eV window, 1000 spectra each. A test that forgets the background's error warns about
+    /// 3 to 60 of 100. And a bump only in the background window is named there.
+    @Test func testTheBackgroundsOwnErrorIsNoMisfit() throws {
+        let mic = EELSMicroscope(beamEnergyKeV: 200, convergenceMrad: 10, collectionMrad: 20)
+        func run(_ element: String, _ shell: String, _ background: ClosedRange<Double>, _ signal: ClosedRange<Double>, bump: Double = 0, at: Double = 0,
+                 runs: Int) throws -> EELSModelResult {
+            let edge = try #require(CoreLossEdge.bundled(element, shell)), first = background.lowerBound - 5, scale = 0.5
+            let axis = EnergyAxis(offset: first, scale: scale, size: Int((signal.upperBound + 5 - first) / scale))
+            let energies = (0 ..< axis.size).map { axis.energy(ofChannel: $0) }
+            let table = try #require(GOSTable.bundled(edge))
+            let xs = try #require(EdgeCrossSection(table: table, beamEnergyKeV: 200, convergenceMrad: 10, collectionMrad: 20))
+            let column = xs.differential(energies), peak = try #require(column.max())
+            let clean = zip(energies, column).map { e, c -> Double in
+                let law: Double = 3000 * pow(e / edge.onsetEV, -3), off: Double = (e - at) / 4
+                return law * (1 + bump * exp(-0.5 * off * off)) + 900 * c / peak
+            }
+            var rng = SplitMix(state: 5), counts: [Double] = []
+            for _ in 0 ..< runs { counts += clean.map { rng.poisson($0) } }
+            let core = try CoreLossSpectrumImage(nx: runs, ny: 1, channels: axis.size, counts: counts, energyOffsetEV: first, energyScaleEV: scale)
+            return try EELSModelFit.fit(coreLoss: core, edges: [edge], microscope: mic, edgeWindows: [EdgeWindows(backgroundEV: background, signalEV: signal)])
+        }
+        let cases: [(String, String, ClosedRange<Double>, ClosedRange<Double>)] = [
+            ("Cu", "L3", 881.9 ... 926, 951.0 ... 1044.1), ("Ni", "L3", 806.0 ... 850, 875.0 ... 960.0),
+            ("Al", "K1", 1243.0 ... 1555, 1560.0 ... 1716.0), ("O", "K1", 507.0 ... 527, 532.0 ... 632.0)]
+        for (element, shell, background, signal) in cases {
+            let r = try run(element, shell, background, signal, runs: 1000)
+            let inSignal = r.pixels.filter { $0[0].signalMisfit == true }.count, inBackground = r.pixels.filter { $0[0].backgroundMisfit == true }.count
+            print("EELS right model, \(element) \(shell): \(inSignal) signal and \(inBackground) background warnings in 1000")
+            #expect(inSignal <= 8 && inBackground <= 8, "\(element): \(inSignal) \(inBackground)")
+        }
+        let r = try run("O", "K1", 425.0 ... 527, 532.0 ... 585.0, bump: 0.03, at: 485, runs: 300)
+        let background = r.pixels.indices.filter { p in r.fitWarnings(pixel: p).contains { $0.contains("background window") } }.count
+        let signal = r.pixels.indices.filter { p in r.fitWarnings(pixel: p).contains { $0.contains("signal window") } }.count
+        print("EELS bump in the background window: named there \(background), in the signal window \(signal) of 300")
+        #expect(background >= 250 && signal < background / 2)
+        for (p, pixel) in r.pixels.enumerated() {
+            for w in r.fitWarnings(pixel: p) where w.contains("was enlarged") {
+                let chi = w.contains("signal window") ? pixel[0].signalChi2 : pixel[0].backgroundChi2
+                #expect(try #require(chi) >= 1.1, "\(w)")
+            }
+        }
+    }
+
     @Test func testJointFitHasNoIntensityStd() throws {
         let (core, mic, _) = try planted(curved: false)
         let r = try EELSModelFit.fit(coreLoss: core, edges: [.carbonK, .nitrogenK, .oxygenK], microscope: mic)
@@ -268,7 +384,8 @@ struct EdgeWindowsTests {
     }
 
     /// The algebra of `intensityStd` against a numerical propagation: sigma_ref^2 = sum_k (dI/dy_k)^2 max(y_k, 0), the derivative a central
-    /// difference of the refitted intensity over every background and signal channel of the edge (noise-free planted spectrum, strip off).
+    /// difference of the refitted intensity over every background and signal channel of the edge (noise-free planted spectrum, strip off). Each window's
+    /// part times its reduced chi-squared where that is above 1, worked out here from the fitted power law: it is with the exponent held on a bound.
     private func checkStdAgainstPerturbation(options: EELSModelOptions, expectBound: Bool) throws {
         let (clean, mic, _) = try planted(curved: false)
         let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
@@ -279,22 +396,35 @@ struct EdgeWindowsTests {
         }
         let base = try fit(clean.counts)
         #expect(base.exponentAtBound[0] == expectBound)
+        #expect(base.fitWarnings(pixel: 0).contains { $0.hasPrefix("The background's exponent ended on the limit") } == expectBound)
+        var largestFactor = 1.0
         for g in 0 ..< 3 {
             let w = windows[g]
             var rows = EdgeWindows.rows(w.backgroundEV, offset: 150, scale: 0.75, size: axis.size) .map { $0 }
             rows += EdgeWindows.rows(w.signalEV, offset: 150, scale: 0.75, size: axis.size).map { $0 }
+            let signal = EdgeWindows.rows(w.signalEV, offset: 150, scale: 0.75, size: axis.size)
+            let law = try #require(base.edgeBackgrounds?[0][g])
+            var chi = 0.0
+            for k in rows where !signal.contains(k) {
+                let m = law.a * pow(150 + 0.75 * Double(k), -law.r) * 0.75
+                chi += pow(clean.counts[k] - m, 2) / m
+            }
+            let backgroundFactor = max(1, chi / Double(rows.count - signal.count - (expectBound ? 1 : 2)))
+            let signalFactor = Double(max(1, try #require(base.pixels[0][g].signalChi2)))
+            largestFactor = max(largestFactor, backgroundFactor)
             var variance = 0.0
             for k in rows {
                 let y = clean.counts[k], delta = 1e-4 * y
                 var up = clean.counts, down = clean.counts
                 up[k] += delta; down[k] -= delta
                 let d = (try #require(fit(up).pixels[0][g].intensity) - #require(fit(down).pixels[0][g].intensity)) / (2 * delta)
-                variance += d * d * max(y, 0)
+                variance += d * d * max(y, 0) * (signal.contains(k) ? signalFactor : backgroundFactor)
             }
             let reported = try #require(base.pixels[0][g].intensityStd)
             #expect(try #require(base.pixels[0][g].intensity) > 0)
             #expect(abs(reported / variance.squareRoot() - 1) <= 1e-3, Comment(rawValue: "edge \(g): reported \(reported) reference \(variance.squareRoot())"))
         }
+        #expect((largestFactor > 1.05) == expectBound, "\(largestFactor)")
     }
 
     @Test func testIntensityStdEqualsTheNumericalPropagation() throws {

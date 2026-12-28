@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated enum ZetaFactor {
     package static let elementaryCharge = 1.602176634e-19   // C
