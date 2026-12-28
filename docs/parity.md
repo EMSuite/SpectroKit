@@ -298,7 +298,8 @@ number. EDS (`PooledQuantification.warnings`): from an enlargement of 1.2 on. EE
 blocks of channels; on the signal window the error of the extrapolated background is part of the right model. Counted on planted EELS
 spectra: a broad bump that puts O K 34 % off is caught in 38 of 40, a peak under the background window and a sharp peak at few counts in
 40 of 40; the right model is warned about in at most 3 of 1000 per window (C, N, O, Al K, Ni and Cu L3, the last two with the short
-background windows that a neighbouring edge leaves). A fault that looks
+background windows that a neighbouring edge leaves). At few counts noise can drive the exponent onto a bound; the error then leaves the
+slope out and is too small, which has its own sentence. A fault that looks
 like background or like the edge itself cannot be seen in χ² and gets no warning. The MLLS fit has the enlarged error but no warning of
 its own. Tests: `DemoEDXPoolTests.aWrongModelHasALargeSigma`, `aModestFaultIsWarnedAbout`, `EdgeWindowsTests.testAWrongModelHasALargeSigma`,
 `testTheWarningFindsWrongModelsAndLeavesRightOnesAlone`; for the right model the scatter test (`testIntensityStdMatchesTheScatter`) holds as before.

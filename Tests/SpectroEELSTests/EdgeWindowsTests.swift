@@ -396,6 +396,7 @@ struct EdgeWindowsTests {
         }
         let base = try fit(clean.counts)
         #expect(base.exponentAtBound[0] == expectBound)
+        #expect(base.fitWarnings(pixel: 0).contains { $0.hasPrefix("The background's exponent ended on the limit") } == expectBound)
         var largestFactor = 1.0
         for g in 0 ..< 3 {
             let w = windows[g]

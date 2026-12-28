@@ -542,7 +542,7 @@ public nonisolated enum PooledQuantifier {
         // WP3b F3's wording item (D5: list x range x estimator moved Ti by ~ +-20 % against a counting sigma of ~4 %).
         footer.append(sigmaScopeLine)
         footer.append(sigmaFitLine(label: qualityLabel, value: quality))   // the fit's own misfit, stated beside the scope (no bar, no colour)
-        if let l = misfitLine(rows) { footer.append(l) }
+        if let l = misfitLine(rows, label: qualityLabel) { footer.append(l) }
         warnings += misfitWarnings(rows) + weakNeighbourWarnings(rows: rows, fit: fit, policy: policy.fit)
         if let k = kSet {
             footer.append("k: \(k.source) (\(k.date)); \(sigmaKDescription(k))")
@@ -619,7 +619,8 @@ public nonisolated enum PooledQuantifier {
 
     /// What a line's counting sigma is multiplied by: the square root of the reduced chi-squared (the reduced deviance for the maximum-likelihood fit)
     /// where that is above 1. HyperSpy does this for every parameter of a least-squares fit (`BaseModel._calculate_parameter_std`,
-    /// `_calculate_covariance`: variance = covariance x RSS / (n - p)). Two departures: a chi-squared below 1 does not shrink the sigma, as the
+    /// `_calculate_covariance`: variance = covariance x RSS / (n - p)), not for its Poisson maximum-likelihood fit, where the deviance is this kit's
+    /// choice. Two departures: a chi-squared below 1 does not shrink the sigma, as the
     /// Poisson variance of the counts is known here; and the channels around the line (1.5 FWHM either side) are also looked at by themselves,
     /// because a line the model lacks is lost in the average over some thousand channels. Their value counts only where chance does not explain it
     /// (`ChiSquaredChance`: a right model passes the limit once in 1000 lines).
@@ -637,12 +638,13 @@ public nonisolated enum PooledQuantifier {
     }
 
     /// The factors in the footer, where one is worth reading.
-    package static func misfitLine(_ rows: [PooledQuantification.Row]) -> String? {
+    package static func misfitLine(_ rows: [PooledQuantification.Row], label: String) -> String? {
         let grown = rows.filter { $0.failure == nil && $0.misfitFactor >= 1.05 }
         guard !grown.isEmpty else { return nil }
         let factors = grown.map { "\($0.element) \u{00D7}\(String(format: $0.misfitFactor >= 10 ? "%.0f" : "%.1f", $0.misfitFactor))" }.joined(separator: ", ")
-        return "\u{03C3} enlarged where the fit is bad: \(factors) (\u{221A}\u{03C7}\u{00B2}\u{1D63} of the whole fit, as HyperSpy does, or of the channels "
-            + "around the line where that is larger)"
+        return "\u{03C3} enlarged where the fit is bad: \(factors) "
+            + "(\(label.hasSuffix(" (Pearson)") ? "\u{221A}\u{03C7}\u{00B2}\u{1D63} of the whole fit, as HyperSpy does" : "the root of the whole fit's reduced deviance"), "
+            + "or \u{221A}\u{03C7}\u{00B2}\u{1D63} of the channels around the line where that is larger)"
     }
 
     /// From a factor of 1.2 on the result says that the enlarged sigma may not be enough: HyperSpy's rule takes the misfit as random from channel to

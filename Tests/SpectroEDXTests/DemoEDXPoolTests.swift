@@ -247,6 +247,17 @@ struct DemoEDXPoolTests {
         #expect(counting * b.atomicPercent! > 3 * before * a.atomicPercent!)
     }
 
+    /// The footer names the rule that was used: HyperSpy's for least squares, the deviance for the maximum-likelihood fit, which HyperSpy does not scale.
+    @Test func theFooterNamesTheRuleOfTheEnlargement() throws {
+        let q = try PooledQuantifier.run(Self.input(Self.named("M_A"), noiseFree: false), tables: Self.tables)
+        var row = try #require(q.rows.first { $0.element == "Si" })
+        row.misfitFactor = 2
+        let squares = try #require(PooledQuantifier.misfitLine([row], label: "\u{03C7}\u{00B2}\u{1D63} (Pearson)"))
+        let likelihood = try #require(PooledQuantifier.misfitLine([row], label: "reduced deviance"))
+        #expect(squares.contains("Si \u{00D7}2.0") && squares.contains("as HyperSpy does") && !squares.contains("deviance"))
+        #expect(likelihood.contains("reduced deviance") && !likelihood.contains("HyperSpy"))
+    }
+
     /// Smaller faults, which the enlarged sigma alone does not cover: an unlisted line of 2000 counts at 2.00 keV or 1000 at 1.10 keV moves Si by about 5
     /// of its sigmas. The result says so for Si. Without the line it does not.
     @Test func aModestFaultIsWarnedAbout() throws {

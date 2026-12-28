@@ -59,7 +59,8 @@ public struct EdgeIntensityPixel: Sendable, Equatable, Codable {
     /// The same for the power law on the edge's background window.
     public let backgroundChi2: Float?
     /// Whether the counts on the signal window miss the model by more than noise explains, the background's own error included: a right model does so about
-    /// once in 500 times. nil where nothing was tested, as `signalChi2`. In words: `EELSModelResult.fitWarnings(pixel:)`.
+    /// once in 500 times, unless noise drives its exponent onto a bound (`EELSModelResult.exponentAtBound`): then the fitted background is wrong and the
+    /// warning due. nil as `signalChi2`; a window without counts gives false. In words: `EELSModelResult.fitWarnings(pixel:)`.
     public let signalMisfit: Bool?
     /// The same for the background window.
     public let backgroundMisfit: Bool?
@@ -119,9 +120,13 @@ public struct EELSModelResult: Sendable, Codable {
     /// One sentence for each window (signal, background) in which an edge's model misses the counts by more than their noise at this pixel. To be shown with
     /// the numbers: the enlarged sigma takes the misfit as random from channel to channel (HyperSpy's rule), and a peak or a hidden edge the model lacks
     /// is not, so the intensity can be further off than it says. Raw counts only: on deconvolved or scaled data the test says nothing.
+    /// A last sentence where a background's exponent ended on a bound: the sigma then leaves the slope's error out.
     /// Empty also where nothing was tested: the joint fit, an edge after a stripped one, a result saved before the test existed (`signalMisfit` is nil).
     public func fitWarnings(pixel: Int) -> [String] {
         guard pixel >= 0, pixel < pixels.count else { return [] }
+        let bound = pixels[pixel].contains { $0.signalMisfit != nil } && pixel < exponentAtBound.count && exponentAtBound[pixel]
+            ? ["The background's exponent ended on the limit of its range for an edge: the \u{03C3} leaves the error of the slope out and can be far too small. "
+                + "Widen the background window"] : []
         return zip(edges, pixels[pixel]).flatMap { edge, value -> [String] in
             [("signal", value.signalMisfit, value.signalChi2), ("background", value.backgroundMisfit, value.backgroundChi2)].compactMap { window, misfit, chi in
                 guard misfit == true, let chi else { return nil }
@@ -131,7 +136,7 @@ public struct EELSModelResult: Sendable, Codable {
                     + (chi >= 1.1 ? "The \u{03C3} was enlarged for it, but the value can be off by more. " : "The \u{03C3} does not hold this: the value can be off by more. ")
                     + "Look for a missing edge or peak, or move the windows"
             }
-        }
+        } + bound
     }
 
     /// exSpy's `quantify()` text for one pixel's masters: `Elem.\tIntensity`, element symbols (and `Element_Shell` where one element has several
