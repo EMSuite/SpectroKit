@@ -98,22 +98,22 @@ jobs:
       # GitHub's runner has the iOS Simulator platform, an org Mac runner's user does not. Last, because it edits Package.swift.
       - name: Build every library for iPad (Simulator, not run)
         if: ${{ !cancelled() && runner.environment == 'github-hosted' }}
-        env:
-          BRANCH: ${{ github.base_ref || github.ref_name }}
-        run: |
-          set -euo pipefail
-          # No FormatoKit release up to 0.26.1 builds for iOS. Its HDF5 readers for iPad are on its branch `integration` (FormatoKit#196): work
-          # for `integration` is built against that branch; anywhere else this step waits for that release.
-          if [ "$BRANCH" = integration ]; then
-            sed -i '' -E 's#(EMSuite/FormatoKit"), "[^)]*\)#\1, branch: "integration")#' Package.swift
-            grep -q 'EMSuite/FormatoKit", branch: "integration")' Package.swift
-            rm -f Package.resolved   # untracked, written by the gate for the released FormatoKit
-          fi
-          for scheme in SpectroCore SpectroEELS SpectroEDX; do
-            echo "::group::$scheme"
-            xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
-            echo "::endgroup::"
-          done
+        run: tools/ipad-build.sh "${{ (github.base_ref || github.ref_name) == 'integration' && 'integration' || 'released' }}"
+
+  ios:
+    name: iPad build (after merge, when `test` ran on an org Mac)
+    # An org Mac's user has no iOS platform: the iPad build that `test` skipped there is made here, on GitHub's runner. By hand `test` is on
+    # GitHub's runner itself.
+    if: github.event_name == 'push' && vars.MACEM_MAC_RUNNER
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build every library for iPad (Simulator, not run)
+        run: tools/ipad-build.sh released
+
   # The dependency floors: no Package.resolved is tracked, so `test` resolves the newest FormatoKit and ImagoKit in range, as a
   # consumer does; this job pins each dependency to the lower bound Package.swift declares (read from the manifest, so it follows
   # a raised floor) and runs the same gate.
