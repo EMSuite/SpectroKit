@@ -150,6 +150,85 @@ struct EELSAlignmentTests {
         #expect(result.shiftEV[0] != nil)
     }
 
+    /// The 4 x 3 map of the reference tests, 40 channels of 0.5 eV: a zero-loss peak on channel 10 plus `planted` (channels), and nothing at all in
+    /// pixel 0 when `emptyFirst`. The numbers below are exSpy 0.3.2's own (HyperSpy 2.4.0) on it, from tools/eels-chain/reference_pixel.py.
+    private func plantedMap(emptyFirst: Bool, offset: Double = -5) throws -> LowLossSpectrumImage {
+        let planted = [0, 0, 0.5, 1, 0, 0.25, -0.5, 2, 0, 1.5, -1, 0]
+        var counts = [Double]()
+        for p in 0..<12 {
+            counts += (0..<40).map { emptyFirst && p == 0 ? 0 : 1000 * exp(-pow((Double($0) - 10 - planted[p]) / 1.5, 2)) + 1 }
+        }
+        return try LowLossSpectrumImage(nx: 4, ny: 3, channels: 40, counts: counts, energyOffsetEV: offset, energyScaleEV: 0.5)
+    }
+
+    /// The subpixel pass compares with the first pixel the mask leaves. exSpy compares with (0, 0) unless the user names another; an empty, masked
+    /// pixel there moves every other spectrum by the whole window: -5.5 eV at its default, these shifts with `reference_indices=(1, 0)`.
+    @Test(arguments: [true, false]) func testAMaskedFirstPixelIsNotTheReference(calibrate: Bool) throws {
+        let expected = [0.090909, -0.075758, -0.409091, 0.090909, 0.007576, 0.424242, -0.909091, 0.090909, -0.575758, 0.590909, 0.090909]
+        let result = try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: true), mask: (0..<12).map { $0 == 0 },
+                                                         options: ZeroLossAlignmentOptions(calibrate: calibrate, crop: false))
+        #expect(result.shiftEV[0] == nil)
+        for p in 1..<12 { #expect(isEqual(try #require(result.shiftEV[p]), expected[p - 1], accuracy: 1e-6), "pixel \(p)") }
+    }
+
+    /// `referencePixel` is exSpy's `reference_indices`: pixel 2, whose peak lies between two channels, gives other shifts than the default pixel 0.
+    /// The last case has no mask and nothing in pixel 0: naming a pixel with a peak is what an app does when the first has none.
+    @Test func testTheReferencePixelIsTheCallersChoice() throws {
+        let cases: [(emptyFirst: Bool, reference: Int?, shifts: [Double], offset: Double)] = [
+            (false, nil, [0.083333, 0.083333, -0.083333, -0.416667, 0.083333, 0, 0.416667, -0.916667, 0.083333, -0.583333, 0.583333, 0.083333], -5),
+            (false, 2, [0.25, 0.25, 0.083333, -0.25, 0.25, 0.166667, 0.583333, -0.75, 0.25, -0.416667, 0.75, 0.25], -5.166667),
+            (true, 1, [-0.833333, -0.333333, -0.5, -0.833333, -0.333333, -0.416667, 0, -1.333333, -0.333333, -1, 0.166667, -0.333333], -4.125),
+        ]
+        for c in cases {
+            let result = try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: c.emptyFirst),
+                                                             options: ZeroLossAlignmentOptions(crop: false, referencePixel: c.reference))
+            for p in 0..<12 { #expect(isEqual(try #require(result.shiftEV[p]), c.shifts[p], accuracy: 1e-6), "reference \(String(describing: c.reference)), pixel \(p)") }
+            #expect(isEqual(result.aligned.energyOffsetEV, c.offset, accuracy: 1e-6))
+        }
+        for outside in [-1, 12] {
+            #expect(throws: EELSAlignmentError.invalidOption("the reference pixel \(outside) is outside the image")) {
+                try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false), options: ZeroLossAlignmentOptions(referencePixel: outside))
+            }
+        }
+    }
+
+    /// With `crop`, the default, the reference is read from the map the first pass has already cropped.
+    @Test func testTheReferencePixelIsReadFromTheCroppedMap() throws {
+        let shifts = [0.166667, 0.166667, 0, -0.333333, 0.166667, 0.083333, 0.5, -0.833333, 0.166667, -0.5, 0.666667, 0.166667]
+        let result = try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false), options: ZeroLossAlignmentOptions(referencePixel: 5))
+        for p in 0..<12 { #expect(isEqual(try #require(result.shiftEV[p]), shifts[p], accuracy: 1e-6), "pixel \(p)") }
+        #expect(isEqual(result.aligned.energyOffsetEV, -3.5, accuracy: 1e-6))
+        #expect(result.aligned.channels == 34)
+    }
+
+    /// A pixel the caller names is the reference even when the mask leaves it out, as in exSpy.
+    @Test func testANamedReferenceMayBeMasked() throws {
+        let shifts: [Double?] = [1, 1, nil, 0.5, 1, 0.833333, 1.25, nil, 1, 0.25, 1.5, 1]
+        let result = try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false), mask: (0..<12).map { $0 == 2 || $0 == 7 },
+                                                         options: ZeroLossAlignmentOptions(crop: false, referencePixel: 7))
+        for p in 0..<12 {
+            guard let shift = shifts[p] else { #expect(result.shiftEV[p] == nil, "pixel \(p)"); continue }
+            #expect(isEqual(try #require(result.shiftEV[p]), shift, accuracy: 1e-6), "pixel \(p)")
+        }
+        #expect(isEqual(result.aligned.energyOffsetEV, -6, accuracy: 1e-6))
+    }
+
+    /// As exSpy, the signal range does not follow the peak, here stored at -8 eV with a window of -12 to -4 eV. Calibrated, the peak is at 0 after
+    /// the first pass and the window holds background: the offset ends 4.5 eV off. Not calibrated, the correlation looks at -20 to -12 eV.
+    /// Either way the subpixel pass refines nothing: the shifts are those of the first pass.
+    @Test(arguments: [(true, -0.5), (false, -13)]) func testTheSignalRangeDoesNotFollowThePeak(calibrate: Bool, offset: Double) throws {
+        let shifts = [0.083333, 0.083333, 0.083333, -0.416667, 0.083333, 0.083333, 0.583333, -0.916667, 0.083333, -0.416667, 0.583333, 0.083333]
+        let result = try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false, offset: -13),
+                                                         options: ZeroLossAlignmentOptions(calibrate: calibrate, signalRangeEV: -12 ... -4, crop: false))
+        for p in 0..<12 { #expect(isEqual(try #require(result.shiftEV[p]), shifts[p], accuracy: 1e-6), "pixel \(p)") }
+        #expect(isEqual(result.aligned.energyOffsetEV, offset, accuracy: 1e-6))
+        // With `crop`, the default, the first pass has cut the window off the axis: refused, as exSpy raises.
+        #expect(throws: EELSAlignmentError.self) {
+            try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false, offset: -13),
+                                                options: ZeroLossAlignmentOptions(calibrate: calibrate, signalRangeEV: -12 ... -4))
+        }
+    }
+
     /// The mean centre is NumPy's nanmean (pairwise sum, 8 accumulators from 8 elements): the coarse shift of each pixel is bit-for-bit
     /// `-z + mean` with that mean. (HyperSpy's shifts of pixels near the mean are tiny non-zero numbers for the same reason; a left-to-right sum
     /// gives another mean in the last bit, and a crop index that sits on an integer number of channels can then move by one.)

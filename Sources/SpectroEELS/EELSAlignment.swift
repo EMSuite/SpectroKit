@@ -8,12 +8,14 @@
 //  Faithful details (each pinned against exSpy, Tests/SpectroEELSTests/Fixtures/eels16-*):
 //   - the coarse pass shifts every pixel to the MEAN centre, not to zero; `calibrate` then subtracts the new nan-mean centre from the offset;
 //   - the subpixel pass (`subpixel`, only for more than one pixel) cross-correlates the mean-subtracted, linearly x(ip) upsampled window of
-//     each pixel with pixel 0's, `np.correlate(ref, data, "full")`, argmax to the first index, shift = (argmax - len + 1) / ip * scale;
+//     each pixel with the reference pixel's, `np.correlate(ref, data, "full")`, argmax to the first index, shift = (argmax - len + 1) / ip * scale;
 //   - `shift1D` is linear interpolation at `axis - shift` with LINEAR EXTRAPOLATION beyond the ends (scipy `make_interp_spline(k=1)` extrapolates);
 //     the design note's "outside the axis NaN" is not what exSpy does and the pins (eels16 `shift1D` cases) say so; a NaN or zero shift leaves
 //     the pixel unchanged; `crop` keeps channels `[ceil(offset + max shift), floor(high + min shift)]`, as `shift1D`'s ilow and ihigh.
 //   - `max_shift` is a no-op in `estimate_shift1D` (clip without assignment) and `add_noise`-like options do not exist here: not offered.
-//  DEVIATION: none in the numbers. The correlation is the direct dot-product form (`vDSP_dotprD` per lag), the order NumPy's `correlate` uses.
+//  DEVIATION: unless the caller names one (`referencePixel`, exSpy's `reference_indices`), the reference of the subpixel pass is the first pixel
+//  the mask leaves. exSpy takes the pixel its navigator stands on, (0, 0) unless the user moved it, also when that pixel is masked; an empty one
+//  then moves every other spectrum by the whole window. With pixel 0 unmasked both are pixel 0. No other deviation in the numbers. The correlation is the direct dot-product form (`vDSP_dotprD` per lag), the order NumPy's `correlate` uses.
 //
 
 import Foundation
@@ -33,11 +35,15 @@ public nonisolated struct ZeroLossAlignmentOptions: Sendable, Equatable {
     public var crop: Bool = true
     /// HyperSpy `number_of_interpolation_points` (the upsampling factor is this plus one).
     public var interpolationPoints: Int = 5
+    /// The pixel (row by row) the subpixel pass compares every other with, HyperSpy `reference_indices`. Name one with a clear zero-loss peak
+    /// when the first has none: the correlation with an empty or a noise spectrum moves the whole map. A named pixel is used as it is, even when
+    /// it is empty or masked, as in exSpy. nil: the first pixel the mask leaves.
+    public var referencePixel: Int?
 
     public init(calibrate: Bool = true, subpixel: Bool = true, signalRangeEV: ClosedRange<Double>? = nil, crop: Bool = true,
-                interpolationPoints: Int = 5) {
+                interpolationPoints: Int = 5, referencePixel: Int? = nil) {
         self.calibrate = calibrate; self.subpixel = subpixel; self.signalRangeEV = signalRangeEV; self.crop = crop
-        self.interpolationPoints = interpolationPoints
+        self.interpolationPoints = interpolationPoints; self.referencePixel = referencePixel
     }
 }
 
@@ -122,7 +128,13 @@ public nonisolated enum EELSAlignment {
 
     // MARK: Alignment
 
-    /// exSpy `align_zero_loss_peak(calibrate, also_align, subpixel, mask, signal_range, crop, number_of_interpolation_points)`.
+    /// exSpy `align_zero_loss_peak(calibrate, also_align, subpixel, mask, signal_range, crop, number_of_interpolation_points)`. The subpixel pass
+    /// compares every pixel with `referencePixel`, by default the first one that is not masked (exSpy: (0, 0), masked or not).
+    ///
+    /// The search window does not follow the peak, as in exSpy, so a peak that the file puts far from 0 eV (at -8 eV, a window of -12 to -4 eV) is
+    /// found once and then lost: with `calibrate` the window keeps its energies while the axis moves under it; without, the correlation adds the
+    /// peak's mean centre to them and looks at -20 to -12 eV. The subpixel pass then refines nothing, or, when `crop` has cut the window off the axis,
+    /// the call throws `signalRangeOutsideAxis`.
     ///
     /// Memory (SpectroKit#94): the counts are shifted and cropped in place, at their own precision (a float32 cube is written back as
     /// float32, as NumPy writes into a float32 array), so the alignment holds one cube, not three. The images are taken: a caller that
@@ -138,6 +150,7 @@ public nonisolated enum EELSAlignment {
         for i in alsoAlign.indices where alsoAlign[i].nx != nx || alsoAlign[i].ny != ny { throw EELSAlignmentError.alsoAlignShapeMismatch(index: i) }
         try validate(interpolationPoints: options.interpolationPoints, channels: channels)
         if let r = options.signalRangeEV, !(r.lowerBound < r.upperBound) { throw EELSAlignmentError.invalidOption("the search window is empty") }
+        if let p = options.referencePixel, !(0..<pixels).contains(p) { throw EELSAlignmentError.invalidOption("the reference pixel \(p) is outside the image") }
 
         // The counts move into the working spectra and the images are let go, so each cube is held once and written in place.
         var main = RawSpectra(consume image)
@@ -199,7 +212,9 @@ public nonisolated enum EELSAlignment {
             if !(start > axis.lowValue) { start = axis.lowValue }
             if !(end < axis.highValue) { end = axis.highValue }
             if pixels > 1 {
-                let fine = try estimate(main, fromEV: start, toEV: end, referencePixel: 0, interpolationPoints: options.interpolationPoints,
+                // `zlpc0` has a centre, so some pixel is not masked.
+                let reference = options.referencePixel ?? mask?.firstIndex(of: false) ?? 0
+                let fine = try estimate(main, fromEV: start, toEV: end, referencePixel: reference, interpolationPoints: options.interpolationPoints,
                                         mask: mask, cancelled: cancelled, progress: progress.map { p in { @Sendable f in p(0.4 + 0.4 * f) } })
                 let kept = try shifted(&main, by: fine, crop: options.crop, cancelled: cancelled)
                 keptLow += kept.lowerBound; keptHigh = keptLow + main.channels
