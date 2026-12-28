@@ -48,6 +48,15 @@ package nonisolated struct ColumnMatrix: Sendable, Equatable {
         return ColumnMatrix(rows: rows, cols: js.count, data: out)
     }
 
+    /// This matrix above `other` (the same number of columns).
+    package func stacked(on other: ColumnMatrix) -> ColumnMatrix {
+        precondition(cols == other.cols)
+        var out: [Double] = []
+        out.reserveCapacity((rows + other.rows) * cols)
+        for j in 0..<cols { out += column(j); out += other.column(j) }
+        return ColumnMatrix(rows: rows + other.rows, cols: cols, data: out)
+    }
+
     /// Row `i` multiplied by `s[i]`.
     package func scalingRows(_ s: [Double]) -> ColumnMatrix {
         precondition(s.count == rows)

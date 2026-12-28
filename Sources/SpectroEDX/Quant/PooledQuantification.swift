@@ -263,6 +263,10 @@ public nonisolated enum PooledQuantifier {
                 s = FitSettings(elements: active, resolutionMnKaEV: input.resolutionMnKaEV, beamEnergy: beam,
                                 fitFrom: policy.fit.fitFromKeV, fitTo: range(axis).toKeV, background: .polynomial(order: order),
                                 escapePeaks: policy.fit.escapePeaks)
+            case .flexible:
+                s = FitSettings(elements: active, resolutionMnKaEV: input.resolutionMnKaEV, beamEnergy: beam,
+                                fitFrom: policy.fit.fitFromKeV, fitTo: range(axis).toKeV,
+                                background: .flexible(FlexibleContinuum(beamEnergy: beam)), escapePeaks: policy.fit.escapePeaks)
             }
             s.method = method.estimator == .leastSquares ? .leastSquares : .poissonML(policy.fit.irls)
             s.fitTo = range(axis).toKeV

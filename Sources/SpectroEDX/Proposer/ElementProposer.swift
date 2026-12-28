@@ -282,6 +282,7 @@ public nonisolated struct ElementProposer: Sendable {
         for j in design.areaColumns.indices { for i in scale.indices { design.areaColumns[j].values[i] *= scale[i] } }
         for j in design.backgroundColumns.indices { for i in scale.indices { design.backgroundColumns[j].values[i] *= scale[i] } }
         for i in scale.indices { design.offset[i] *= scale[i] }
+        if weighted, let p = design.penalty?.poisson { design.penalty?.unweighted = p }   // the rows now carry the counting weights
         var scaled = data
         for (i, ch) in channels.enumerated() { scaled[ch] = y[i] * scale[i] }
         var result = EDSFit.fit(design: design, model: model, counts: scaled, settings: s, computeCovariance: false)

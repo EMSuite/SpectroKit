@@ -31,7 +31,7 @@ struct SpectroscopyQuantifyTests {
 
     static func method(elements: [(String, QuantificationMethod.ElementRole)] = [("Al", .quantify), ("Mg", .quantify), ("Si", .quantify), ("Cu", .quantify), ("O", .fitOnly), ("Ga", .fitOnly)]) -> QuantificationMethod {
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.elements = elements.map { QuantificationMethod.ElementState(symbol: $0.0, role: $0.1, isManual: false) }
         m.beamEnergyKeV = 200          // the GMS EDS object does not state it
         return m
@@ -207,7 +207,7 @@ struct SpectroscopyQuantifyTests {
         }
         let mg = try gaussian("Mg_Ka", 1e6), o = try gaussian("O_Ka", 5e5)
         var m = Self.method(elements: [("Mg", .quantify), ("O", .quantify)])
-        m.background = .wholeRangePolynomial6; m.lockEnergyAxis = true; m.thickness = .init(nanometres: 100, sigmaNanometres: 0)
+        m.background = .wholeRangePolynomial6; m.estimator = .leastSquares; m.lockEnergyAxis = true; m.thickness = .init(nanometres: 100, sigmaNanometres: 0)
         var input = PooledQuantificationInput(counts: zip(mg, o).map { (a: Double, b: Double) -> UInt64 in UInt64((a + b + 100).rounded()) }, axis: axis, method: m, metadata: Self.veloxMetadata(from: image.metadata),
                                               regionName: "MgO", pixelCount: 1)
         let rule = try PooledQuantifier.run(input, tables: Self.tables)

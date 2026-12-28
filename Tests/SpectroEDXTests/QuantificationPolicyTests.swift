@@ -53,7 +53,7 @@ struct QuantificationPolicyTests {
 
     private static func method(_ elements: [(String, QuantificationMethod.ElementRole)], locked: Bool = true) -> QuantificationMethod {
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.elements = elements.map { QuantificationMethod.ElementState(symbol: $0.0, role: $0.1, isManual: false) }
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = locked
@@ -185,7 +185,7 @@ struct QuantificationPolicyTests {
             try PooledQuantifier.run(Self.input(c, method: m, policy: Self.fit(FitPolicy(fitFromKeV: 1.0))), tables: Self.tables)
         }
         let polynomial: QuantificationMethod = {
-            var p = Self.method(Self.threeElements); p.background = .wholeRangePolynomial6; return p
+            var p = Self.method(Self.threeElements); p.background = .wholeRangePolynomial6; p.estimator = .leastSquares; return p
         }()
         let pa = try PooledQuantifier.run(Self.input(c, method: polynomial), tables: Self.tables)
         let pb = try PooledQuantifier.run(Self.input(c, method: polynomial, policy: Self.fit(FitPolicy(fitFromKeV: 1.0))), tables: Self.tables)
@@ -292,7 +292,7 @@ struct QuantificationPolicyTests {
 
     @Test func testPolynomialOrderBoundAndPoissonIteration() throws {
         let c = Self.counts(areas: Self.threeAreas)
-        var poly = Self.method(Self.threeElements); poly.background = .wholeRangePolynomial6; poly.polynomialOrder = 6
+        var poly = Self.method(Self.threeElements); poly.background = .wholeRangePolynomial6; poly.estimator = .leastSquares; poly.polynomialOrder = 6
         let a = try PooledQuantifier.run(Self.input(c, method: poly), tables: Self.tables)
         let b = try PooledQuantifier.run(Self.input(c, method: poly, policy: Self.fit(FitPolicy(maximumPolynomialOrder: 4))), tables: Self.tables)
         #expect(a.fit.backgroundLabel.contains("order 6") && b.fit.backgroundLabel.contains("order 4"), "\(a.fit.backgroundLabel) | \(b.fit.backgroundLabel)")

@@ -82,8 +82,8 @@ struct SpectroscopyFitRangeTests {
                               locked: Bool = true, sn: Bool = false,
                               background: QuantificationMethod.Background? = .empiricalWithAlEdge) -> PooledQuantificationInput {
         var m = QuantificationMethod()
-        // The empirical continuum the pinned numbers were measured with (no longer the default, #156); nil keeps the default.
-        if let background { m.background = background }
+        // The empirical continuum the pinned numbers were measured with (no longer the default); nil keeps the default.
+        if let background { m.background = background; m.estimator = .leastSquares }
         m.elements = quantify.map { .init(symbol: $0, role: .quantify, isManual: false) } + fitOnly.map { .init(symbol: $0, role: .fitOnly, isManual: false) }
         m.beamEnergyKeV = fx.beam
         m.absorptionCorrection = false
@@ -218,7 +218,7 @@ struct SpectroscopyFitRangeTests {
             var rng = SplitMix64(state: 2)
             let counts = (level["expected"] as! [Double]).map { Self.poisson($0, &rng) }
             var m = QuantificationMethod()
-            m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+            m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
             m.elements = ["Al", "Mg", "Si"].map { .init(symbol: $0, role: .quantify, isManual: false) } + [.init(symbol: "O", role: .fitOnly, isManual: false)]
             m.beamEnergyKeV = 200; m.absorptionCorrection = false
             let meta = SpectrumImageMetadata(fileName: "weakline", filePath: "", scanWidth: 1, scanHeight: 1, channelCount: axis.size,
@@ -265,7 +265,7 @@ struct SpectroscopyFitRangeTests {
         let refined = EnergyAxis(offset: -0.4801, scale: 0.0050058, size: 4096)               // ends at 20.019 keV
         #expect(refined.highValue > 20)
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         let r = FitRangeChoice(method: m, fileAxis: file, usedAxis: refined, beamEnergy: 200)
         #expect(r.toKeV == refined.highValue)
         #expect(r.source == .defaultReach)
@@ -276,7 +276,7 @@ struct SpectroscopyFitRangeTests {
         let beam = FitRangeChoice(method: m, fileAxis: Self.fx.axis, usedAxis: Self.fx.axis, beamEnergy: 15)
         #expect(beam.toKeV == 15); #expect(beam.source == .defaultReach)
         // SpectroKit#156: the polynomial takes the same default range; eXSpy's whole axis is a typed range.
-        m.background = .wholeRangePolynomial6
+        m.background = .wholeRangePolynomial6; m.estimator = .leastSquares
         let poly = FitRangeChoice(method: m, fileAxis: Self.fx.axis, usedAxis: Self.fx.axis, beamEnergy: 200)
         #expect(poly.toKeV == 20)
         #expect(poly.source == .defaultLimit)

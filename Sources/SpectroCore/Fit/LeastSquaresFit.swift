@@ -36,9 +36,11 @@ package nonisolated enum LeastSquaresFit {
     }
 
     /// `min || sqrt(w) (y - N x - F b) ||` over `x >= 0`, `b` free. `rowWeights` nil is the unweighted fit.
+    /// `near`: the areas of a similar problem already solved (the same columns with other weights, or slightly moved ones). The search
+    /// starts from them, not from 0. The minimum is the same one, solved on the same columns; only the way to it is shorter.
     package static func solve(
         nonNegative n: ColumnMatrix, free f: ColumnMatrix = ColumnMatrix(rows: 0, cols: 0),
-        y: [Double], rowWeights: [Double]? = nil
+        y: [Double], rowWeights: [Double]? = nil, near: [Double]? = nil
     ) -> Solution {
         let m = y.count
         precondition(n.rows == m && (f.cols == 0 || f.rows == m))
@@ -84,7 +86,9 @@ package nonisolated enum LeastSquaresFit {
             target = Array(rhs.data[(work.cols * m)...])
         }
 
-        let (xa, iterations, converged) = lawsonHanson(work, target)
+        var start: [Double]?
+        if let near, near.count == n.cols, near.allSatisfy(\.isFinite) { start = active.map { max(near[$0], 0) * norms[$0] } }
+        let (xa, iterations, converged) = lawsonHanson(work, target, start: start)
         var x = [Double](repeating: 0, count: n.cols)
         for (k, j) in active.enumerated() { x[j] = xa[k] / norms[j] }
 
@@ -105,7 +109,7 @@ package nonisolated enum LeastSquaresFit {
     /// Every buffer of the loop (gradient, model, passive index list, passive solution and the LAPACK workspace) is made once here
     /// and reused by each iteration (macEM#641: allocating them per iteration made 5.35 GB of transient arrays per EDS Auto ID).
     /// The arithmetic is unchanged: the same passive columns go to the same `dgelsy_` call in the same order.
-    private static func lawsonHanson(_ a: ColumnMatrix, _ y: [Double]) -> ([Double], Int, Bool) {
+    private static func lawsonHanson(_ a: ColumnMatrix, _ y: [Double], start: [Double]? = nil) -> ([Double], Int, Bool) {
         let m = a.rows, n = a.cols
         var x = [Double](repeating: 0, count: n)
         if n == 0 || m == 0 { return (x, 0, true) }
@@ -122,14 +126,20 @@ package nonisolated enum LeastSquaresFit {
         var outer = 0
         let maxOuter = 3 * n + 100
         var converged = false
+        // A feasible start: its positive columns are the first passive set, and the first round solves on them without adding one.
+        var started = false
+        if let start { for j in 0..<n where start[j] > 1e-14 { x[j] = start[j]; passive[j] = true; started = true } }
         while outer < maxOuter {
             outer += 1
-            // Gradient on the zero set.
-            a.transposeTimes(residual, into: &w)
-            var t = -1; var best = tol
-            for j in 0..<n where !passive[j] && w[j] > best { best = w[j]; t = j }
-            if t < 0 { converged = true; break }
-            passive[t] = true
+            var t = -1
+            if started { started = false } else {
+                // Gradient on the zero set.
+                a.transposeTimes(residual, into: &w)
+                var best = tol
+                for j in 0..<n where !passive[j] && w[j] > best { best = w[j]; t = j }
+                if t < 0 { converged = true; break }
+                passive[t] = true
+            }
             // Inner loop: keep the passive solution positive.
             var guardInner = 0
             while guardInner < 3 * n + 10 {
@@ -138,7 +148,11 @@ package nonisolated enum LeastSquaresFit {
                 for j in 0..<n where passive[j] { idx.append(j) }
                 let k = idx.count
                 guard FitLinearAlgebra.leastSquares(a, columns: idx, y, solution: &s, workspace: workspace) else {
-                    passive[t] = false; break
+                    // No answer on this set: leave the column out, or, on the start's set, begin again from 0.
+                    if t >= 0 { passive[t] = false } else {
+                        for j in 0..<n { passive[j] = false; x[j] = 0 }
+                    }
+                    break
                 }
                 var allPositive = true
                 for c in 0..<k where !(s[c] > 0) { allPositive = false; break }

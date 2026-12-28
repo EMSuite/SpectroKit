@@ -12,9 +12,11 @@ public nonisolated enum FitBackground: Sendable, Equatable {
     /// The empirical continuum with the Al K step, fitted jointly with the lines: the proposer's fit (`FitSettings.standard`) and
     /// the quantification's `.empiricalWithAlEdge` choice.
     case continuum(ContinuumForm)
-    /// eXSpy parity and, since SpectroKit#156, the quantification's default: a polynomial of `order` over the fitted range inside
+    /// eXSpy parity (the quantification's default from SpectroKit#156 to #60): a polynomial of `order` over the fitted range inside
     /// the model (`add_polynomial_background(order=6)`), basis monomials of the range-normalised energy.
     case polynomial(order: Int)
+    /// The quantification's default since SpectroKit#60: a smooth curve on Kramers' law, held by a penalty (`FlexibleContinuum`).
+    case flexible(FlexibleContinuum)
     case none
 }
 
@@ -43,6 +45,8 @@ package nonisolated struct LinearDesign: Sendable {
     /// A known additive term (counts per channel), from `.countsAboveEdge` reference shapes.
     package var offset: [Double]
     package let groupIDs: [String]
+    /// The smoothness penalty of a `.flexible` background; nil for the others.
+    package var penalty: RoughnessPenalty?
 
     /// Columns with a non-negative coefficient: line and escape areas, then any non-negative background.
     package var nonNegative: ColumnMatrix {
@@ -66,7 +70,7 @@ package nonisolated struct LinearDesign: Sendable {
     package var parameterCount: Int { areaColumns.count + backgroundColumns.count }
 
     /// Builds the design over `channels` of `axis`.
-    /// - counts: the data, needed only for `.countsAboveEdge` reference shapes.
+    /// - counts: the data, needed for `.countsAboveEdge` reference shapes and for the strength of a `.flexible` background's penalty.
     package static func build(
         model: EDSLineModel, axis: EnergyAxis, channels: Range<Int>, background: FitBackground,
         shapes: ReferenceShapes = .none, counts: [Double]? = nil
@@ -97,6 +101,7 @@ package nonisolated struct LinearDesign: Sendable {
         }
 
         var bg: [Column] = []
+        var penalty: RoughnessPenalty?
         switch background {
         case .none: break
         case .polynomial(let order):
@@ -107,6 +112,13 @@ package nonisolated struct LinearDesign: Sendable {
                 let v = energies.map { pow(($0 - mid) / half, Double(k)) * axis.scale }
                 bg.append(Column(kind: .background, name: "polynomial \(k)", values: v, signed: true, supported: true))
             }
+        case .flexible(let form):
+            let basis = form.basis(energies: energies, counts: counts.map { c in channels.map { c[$0] } },
+                                   resolutionMnKaEV: model.resolutionMnKaEV, scale: axis.scale)
+            for (v, nm) in zip(basis.columns, basis.names) {
+                bg.append(Column(kind: .background, name: nm, values: v, signed: false, supported: true))
+            }
+            penalty = basis.penalty
         case .continuum(let form):
             let (cols, names) = form.columns(energies: energies, resolutionMnKaEV: model.resolutionMnKaEV)
             for (v, nm) in zip(cols, names) {
@@ -126,7 +138,26 @@ package nonisolated struct LinearDesign: Sendable {
             }
         }
         return LinearDesign(channels: channels, energies: energies, areaColumns: area, backgroundColumns: bg,
-                            offset: offset, groupIDs: model.groups.map(\.id))
+                            offset: offset, groupIDs: model.groups.map(\.id), penalty: penalty)
+    }
+
+    /// The penalty rows over all non-negative columns; nil without a penalty.
+    package func penaltyRows(poisson: Bool) -> ColumnMatrix? { penalty.map { $0.rows(poisson: poisson, areas: areaColumns.count) } }
+
+    /// Where the solver starts when it has no earlier solution: on the background, with every line at 0. nil without a penalty.
+    package var start: [Double]? { penalty.map { [Double](repeating: 0, count: areaColumns.count) + $0.start } }
+
+    /// Unweighted least squares on this design, with its penalty, and the sum it minimised.
+    package func leastSquares(_ target: [Double], near: [Double]? = nil) -> (solution: LeastSquaresFit.Solution, sum: Double) {
+        var n = nonNegative, f = free, y = target
+        if let rows = penaltyRows(poisson: false) {
+            n = n.stacked(on: rows); y += [Double](repeating: 0, count: rows.rows)
+            f = f.stacked(on: ColumnMatrix(rows: rows.rows, cols: f.cols))
+        }
+        let s = LeastSquaresFit.solve(nonNegative: n, free: f, y: y, near: near ?? start)
+        var mu = n.times(s.nonNegative)
+        if f.cols > 0 { let g = f.times(s.free); for i in mu.indices { mu[i] += g[i] } }
+        return (s, y.indices.reduce(0.0) { $0 + (y[$1] - mu[$1]) * (y[$1] - mu[$1]) })
     }
 }
 

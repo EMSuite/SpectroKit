@@ -68,6 +68,28 @@ struct NNLSWorkspaceTests {
         #expect(droppedSomewhere)
     }
 
+    /// A solve that starts from the areas of a similar problem ends on the same columns, so its answer is the one from 0, bit for bit;
+    /// a start of any size or with a wrong column set is only a start.
+    /// Mutations: the start's areas kept without a solve on them; a start column never dropped - red.
+    @Test func testAStartNearTheAnswerDoesNotMoveIt() {
+        var shorter = 0
+        for seed in UInt64(1)...60 {
+            let (n, f, y, w) = Self.problem(seed: seed, m: 64 + Int(seed % 7) * 97, lines: 3 + Int(seed % 11) * 2, poly: Int(seed % 4))
+            for free in [ColumnMatrix(rows: 0, cols: 0), f] {
+                let cold = LeastSquaresFit.solve(nonNegative: n, free: free, y: y, rowWeights: w)
+                let similar = LeastSquaresFit.solve(nonNegative: n, free: free, y: y).nonNegative
+                let everything = [Double](repeating: 1000, count: n.cols)
+                for near in [similar, cold.nonNegative, everything] {
+                    let warm = LeastSquaresFit.solve(nonNegative: n, free: free, y: y, rowWeights: w, near: near)
+                    #expect(warm.nonNegative == cold.nonNegative && warm.free == cold.free, "seed \(seed)")
+                    #expect(warm.converged)
+                    if warm.iterations < cold.iterations { shorter += 1 }
+                }
+            }
+        }
+        #expect(shorter > 200, "a start near the answer takes fewer rounds: \(shorter) of 360")
+    }
+
     @Test func testReusedWorkspaceAnswersAsAFreshSolve() throws {
         let (n, _, y, _) = Self.problem(seed: 7, m: 300, lines: 12, poly: 0)
         let workspace = LeastSquaresWorkspace(rows: n.rows, maxCols: n.cols)
