@@ -1,0 +1,750 @@
+{
+ "hyperspy": "2.4.0",
+ "exspy": "0.3.2",
+ "cases": [
+  {
+   "material": "MgO",
+   "elements": [
+    "Mg",
+    "O"
+   ],
+   "lines": [
+    "Mg_Ka",
+    "O_Ka"
+   ],
+   "kFactors": [
+    1.05,
+    1.9
+   ],
+   "densityGPerCm3": 3.58,
+   "thicknessNm": 50.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    50.0,
+    50.0
+   ],
+   "intensities": [
+    55455.74490499659,
+    19130.24346606158
+   ],
+   "exspyDefault": [
+    50.91070285101906,
+    49.08929714898094
+   ],
+   "exspyDefaultMassThickness": 5.3186521596699604e-05,
+   "exspyConverged": [
+    50.917644770774736,
+    49.082355229225264
+   ],
+   "typed": [
+    49.99999999991043,
+    50.00000000008956
+   ],
+   "typedMassThickness": 0.00017900000000000001
+  },
+  {
+   "material": "MgO",
+   "elements": [
+    "Mg",
+    "O"
+   ],
+   "lines": [
+    "Mg_Ka",
+    "O_Ka"
+   ],
+   "kFactors": [
+    1.05,
+    1.9
+   ],
+   "densityGPerCm3": 3.58,
+   "thicknessNm": 100.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    50.0,
+    50.0
+   ],
+   "intensities": [
+    53569.64541033333,
+    17563.053700296434
+   ],
+   "exspyDefault": [
+    51.75641752687179,
+    48.24358247312819
+   ],
+   "exspyDefaultMassThickness": 0.00010776399235142294,
+   "exspyConverged": [
+    51.755454696670014,
+    48.24454530332997
+   ],
+   "typed": [
+    49.999999999910415,
+    50.00000000008958
+   ],
+   "typedMassThickness": 0.00035800000000000003
+  },
+  {
+   "material": "MgO",
+   "elements": [
+    "Mg",
+    "O"
+   ],
+   "lines": [
+    "Mg_Ka",
+    "O_Ka"
+   ],
+   "kFactors": [
+    1.05,
+    1.9
+   ],
+   "densityGPerCm3": 3.58,
+   "thicknessNm": 200.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    50.0,
+    50.0
+   ],
+   "intensities": [
+    50049.67468839639,
+    14921.188546488851
+   ],
+   "exspyDefault": [
+    53.216700179012854,
+    46.78329982098713
+   ],
+   "exspyDefaultMassThickness": 0.00022028639127940456,
+   "exspyConverged": [
+    53.20878605877896,
+    46.791213941221024
+   ],
+   "typed": [
+    49.99999999903891,
+    50.00000000096109
+   ],
+   "typedMassThickness": 0.0007160000000000001
+  },
+  {
+   "material": "Al2O3",
+   "elements": [
+    "Al",
+    "O"
+   ],
+   "lines": [
+    "Al_Ka",
+    "O_Ka"
+   ],
+   "kFactors": [
+    1.02,
+    1.9
+   ],
+   "densityGPerCm3": 3.97,
+   "thicknessNm": 50.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    40.0,
+    60.0
+   ],
+   "intensities": [
+    50414.23127070011,
+    22166.314776623516
+   ],
+   "exspyDefault": [
+    41.22550276593388,
+    58.77449723406613
+   ],
+   "exspyDefaultMassThickness": 7.318778080004337e-05,
+   "exspyConverged": [
+    41.224764759605485,
+    58.77523524039452
+   ],
+   "typed": [
+    40.000000000027725,
+    59.99999999997227
+   ],
+   "typedMassThickness": 0.0001985
+  },
+  {
+   "material": "Al2O3",
+   "elements": [
+    "Al",
+    "O"
+   ],
+   "lines": [
+    "Al_Ka",
+    "O_Ka"
+   ],
+   "kFactors": [
+    1.02,
+    1.9
+   ],
+   "densityGPerCm3": 3.97,
+   "thicknessNm": 100.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    40.0,
+    60.0
+   ],
+   "intensities": [
+    48996.635132637966,
+    19916.30783820215
+   ],
+   "exspyDefault": [
+    42.31598094314011,
+    57.68401905685989
+   ],
+   "exspyDefaultMassThickness": 0.00014937300203716588,
+   "exspyConverged": [
+    42.30978726887839,
+    57.69021273112162
+   ],
+   "typed": [
+    40.00000000007619,
+    59.999999999923816
+   ],
+   "typedMassThickness": 0.000397
+  },
+  {
+   "material": "Al2O3",
+   "elements": [
+    "Al",
+    "O"
+   ],
+   "lines": [
+    "Al_Ka",
+    "O_Ka"
+   ],
+   "kFactors": [
+    1.02,
+    1.9
+   ],
+   "densityGPerCm3": 3.97,
+   "thicknessNm": 200.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    40.0,
+    60.0
+   ],
+   "intensities": [
+    46318.646496829424,
+    16283.482472329253
+   ],
+   "exspyDefault": [
+    44.15535695046141,
+    55.844643049538575
+   ],
+   "exspyDefaultMassThickness": 0.0003087018755886131,
+   "exspyConverged": [
+    44.10368903466846,
+    55.89631096533153
+   ],
+   "typed": [
+    39.99999999970864,
+    60.00000000029136
+   ],
+   "typedMassThickness": 0.000794
+  },
+  {
+   "material": "SiO2 (quartz)",
+   "elements": [
+    "O",
+    "Si"
+   ],
+   "lines": [
+    "O_Ka",
+    "Si_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.0
+   ],
+   "densityGPerCm3": 2.65,
+   "thicknessNm": 50.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    66.66666666666667,
+    33.333333333333336
+   ],
+   "intensities": [
+    25691.84278655337,
+    46080.94499750265
+   ],
+   "exspyDefault": [
+    65.74294332558671,
+    34.25705667441329
+   ],
+   "exspyDefaultMassThickness": 5.569232150930617e-05,
+   "exspyConverged": [
+    65.74367974117266,
+    34.256320258827344
+   ],
+   "typed": [
+    66.66666666681232,
+    33.333333333187674
+   ],
+   "typedMassThickness": 0.0001325
+  },
+  {
+   "material": "SiO2 (quartz)",
+   "elements": [
+    "O",
+    "Si"
+   ],
+   "lines": [
+    "O_Ka",
+    "Si_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.0
+   ],
+   "densityGPerCm3": 2.65,
+   "thicknessNm": 100.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    66.66666666666667,
+    33.333333333333336
+   ],
+   "intensities": [
+    23610.245435486944,
+    45430.88958932948
+   ],
+   "exspyDefault": [
+    64.90314528866384,
+    35.09685471133616
+   ],
+   "exspyDefaultMassThickness": 0.00011354019825151776,
+   "exspyConverged": [
+    64.90939412415788,
+    35.09060587584212
+   ],
+   "typed": [
+    66.66666666681972,
+    33.333333333180285
+   ],
+   "typedMassThickness": 0.000265
+  },
+  {
+   "material": "SiO2 (quartz)",
+   "elements": [
+    "O",
+    "Si"
+   ],
+   "lines": [
+    "O_Ka",
+    "Si_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.0
+   ],
+   "densityGPerCm3": 2.65,
+   "thicknessNm": 200.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    66.66666666666667,
+    33.333333333333336
+   ],
+   "intensities": [
+    20094.339770521383,
+    44167.200895903756
+   ],
+   "exspyDefault": [
+    63.4891539648437,
+    36.51084603515629
+   ],
+   "exspyDefaultMassThickness": 0.00023424226700345722,
+   "exspyConverged": [
+    63.482228367461495,
+    36.51777163253851
+   ],
+   "typed": [
+    66.66666666644947,
+    33.33333333355053
+   ],
+   "typedMassThickness": 0.00053
+  },
+  {
+   "material": "TiO2 (rutile)",
+   "elements": [
+    "O",
+    "Ti"
+   ],
+   "lines": [
+    "O_Ka",
+    "Ti_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.08
+   ],
+   "densityGPerCm3": 4.23,
+   "thicknessNm": 50.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    66.66666666666667,
+    33.333333333333336
+   ],
+   "intensities": [
+    13609.679586221595,
+    55337.57333047863
+   ],
+   "exspyDefault": [
+    63.94994337952989,
+    36.0500566204701
+   ],
+   "exspyDefaultMassThickness": 0.0001414956701432076,
+   "exspyConverged": [
+    63.88350305277662,
+    36.11649694722338
+   ],
+   "typed": [
+    66.66666666571184,
+    33.33333333428816
+   ],
+   "typedMassThickness": 0.00021150000000000002
+  },
+  {
+   "material": "TiO2 (rutile)",
+   "elements": [
+    "O",
+    "Ti"
+   ],
+   "lines": [
+    "O_Ka",
+    "Ti_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.08
+   ],
+   "densityGPerCm3": 4.23,
+   "thicknessNm": 100.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    66.66666666666667,
+    33.333333333333336
+   ],
+   "intensities": [
+    9435.2346705914,
+    55181.02690662554
+   ],
+   "exspyDefault": [
+    62.49199792426961,
+    37.50800207573038
+   ],
+   "exspyDefaultMassThickness": 0.00028953883656100265,
+   "exspyConverged": [
+    62.40176883685952,
+    37.598231163140476
+   ],
+   "typed": [
+    66.66666666728274,
+    33.33333333271725
+   ],
+   "typedMassThickness": 0.00042300000000000004
+  },
+  {
+   "material": "TiO2 (rutile)",
+   "elements": [
+    "O",
+    "Ti"
+   ],
+   "lines": [
+    "O_Ka",
+    "Ti_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.08
+   ],
+   "densityGPerCm3": 4.23,
+   "thicknessNm": 200.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    66.66666666666667,
+    33.333333333333336
+   ],
+   "intensities": [
+    5422.51942941266,
+    54869.70299219924
+   ],
+   "exspyDefault": [
+    61.00368925737824,
+    38.996310742621766
+   ],
+   "exspyDefaultMassThickness": 0.0005920038608883486,
+   "exspyConverged": [
+    61.16450434429571,
+    38.83549565570428
+   ],
+   "typed": [
+    66.66666666895739,
+    33.3333333310426
+   ],
+   "typedMassThickness": 0.0008460000000000001
+  },
+  {
+   "material": "SrTiO3",
+   "elements": [
+    "O",
+    "Sr",
+    "Ti"
+   ],
+   "lines": [
+    "O_Ka",
+    "Sr_Ka",
+    "Ti_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.9,
+    1.08
+   ],
+   "densityGPerCm3": 5.11,
+   "thicknessNm": 50.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    60.0,
+    20.0,
+    20.0
+   ],
+   "intensities": [
+    8581.167049506756,
+    25111.191259385283,
+    23871.263180446495
+   ],
+   "exspyDefault": [
+    54.783251104400875,
+    22.66813155831508,
+    22.548617337284043
+   ],
+   "exspyDefaultMassThickness": 0.00012797351623915364,
+   "exspyConverged": [
+    54.846731564367886,
+    22.635659471729525,
+    22.517608963902582
+   ],
+   "typed": [
+    59.999999999009354,
+    20.000000000504862,
+    20.00000000048579
+   ],
+   "typedMassThickness": 0.00025550000000000003
+  },
+  {
+   "material": "SrTiO3",
+   "elements": [
+    "O",
+    "Sr",
+    "Ti"
+   ],
+   "lines": [
+    "O_Ka",
+    "Sr_Ka",
+    "Ti_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.9,
+    1.08
+   ],
+   "densityGPerCm3": 5.11,
+   "thicknessNm": 100.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    60.0,
+    20.0,
+    20.0
+   ],
+   "intensities": [
+    5816.480291336871,
+    25089.160805622345,
+    23591.72587528964
+   ],
+   "exspyDefault": [
+    51.714612295413126,
+    24.260805692426963,
+    24.024582012159897
+   ],
+   "exspyDefaultMassThickness": 0.0002626011400115155,
+   "exspyConverged": [
+    51.65542461148259,
+    24.29126573353075,
+    24.053309654986673
+   ],
+   "typed": [
+    60.0000000008681,
+    19.99999999955561,
+    19.999999999576303
+   ],
+   "typedMassThickness": 0.0005110000000000001
+  },
+  {
+   "material": "SrTiO3",
+   "elements": [
+    "O",
+    "Sr",
+    "Ti"
+   ],
+   "lines": [
+    "O_Ka",
+    "Sr_Ka",
+    "Ti_Ka"
+   ],
+   "kFactors": [
+    1.9,
+    1.9,
+    1.08
+   ],
+   "densityGPerCm3": 5.11,
+   "thicknessNm": 200.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    60.0,
+    20.0,
+    20.0
+   ],
+   "intensities": [
+    3276.070740178601,
+    25045.17717487591,
+    23045.668352566034
+   ],
+   "exspyDefault": [
+    48.551860121660546,
+    25.96328009183771,
+    25.48485978650174
+   ],
+   "exspyDefaultMassThickness": 0.000537604410704438,
+   "exspyConverged": [
+    48.62715447337687,
+    25.924021787639845,
+    25.44882373898329
+   ],
+   "typed": [
+    60.00000000182257,
+    19.999999999055287,
+    19.99999999912215
+   ],
+   "typedMassThickness": 0.0010220000000000001
+  },
+  {
+   "material": "Si3N4",
+   "elements": [
+    "N",
+    "Si"
+   ],
+   "lines": [
+    "N_Ka",
+    "Si_Ka"
+   ],
+   "kFactors": [
+    2.6,
+    1.0
+   ],
+   "densityGPerCm3": 3.17,
+   "thicknessNm": 50.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    57.142857142857146,
+    42.85714285714286
+   ],
+   "intensities": [
+    12063.329547900536,
+    59355.3689982479
+   ],
+   "exspyDefault": [
+    54.24892513609813,
+    45.751074863901856
+   ],
+   "exspyDefaultMassThickness": 7.323159478273186e-05,
+   "exspyConverged": [
+    54.26632699648923,
+    45.73367300351079
+   ],
+   "typed": [
+    57.14285714356107,
+    42.85714285643893
+   ],
+   "typedMassThickness": 0.0001585
+  },
+  {
+   "material": "Si3N4",
+   "elements": [
+    "N",
+    "Si"
+   ],
+   "lines": [
+    "N_Ka",
+    "Si_Ka"
+   ],
+   "kFactors": [
+    2.6,
+    1.0
+   ],
+   "densityGPerCm3": 3.17,
+   "thicknessNm": 100.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    57.142857142857146,
+    42.85714285714286
+   ],
+   "intensities": [
+    9673.729487545153,
+    58660.11560831998
+   ],
+   "exspyDefault": [
+    52.109412594524784,
+    47.89058740547522
+   ],
+   "exspyDefaultMassThickness": 0.00015108281815099888,
+   "exspyConverged": [
+    52.08953395359259,
+    47.9104660464074
+   ],
+   "typed": [
+    57.14285714195573,
+    42.85714285804426
+   ],
+   "typedMassThickness": 0.000317
+  },
+  {
+   "material": "Si3N4",
+   "elements": [
+    "N",
+    "Si"
+   ],
+   "lines": [
+    "N_Ka",
+    "Si_Ka"
+   ],
+   "kFactors": [
+    2.6,
+    1.0
+   ],
+   "densityGPerCm3": 3.17,
+   "thicknessNm": 200.0,
+   "takeOffDegrees": 18.0,
+   "atomicPercentTruth": [
+    57.142857142857146,
+    42.85714285714286
+   ],
+   "intensities": [
+    6600.402924859316,
+    57301.99317972119
+   ],
+   "exspyDefault": [
+    49.16739831737296,
+    50.832601682627036
+   ],
+   "exspyDefaultMassThickness": 0.00031444093169064134,
+   "exspyConverged": [
+    49.22741502667468,
+    50.772584973325316
+   ],
+   "typed": [
+    57.14285714334574,
+    42.85714285665426
+   ],
+   "typedMassThickness": 0.000634
+  }
+ ]
+}

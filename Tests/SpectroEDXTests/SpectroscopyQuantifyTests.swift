@@ -169,6 +169,56 @@ struct SpectroscopyQuantifyTests {
         #expect(b.contains("no thickness"), "\(b)")
     }
 
+    /// The footer names the density the correction used (SpectroKit#62): the elements' mean, which moves nothing, or the typed one, which corrects
+    /// more when it is higher. Al, Mg, Si and Cu are solids, so there is no warning about gases. A density that is no density is refused.
+    @Test func testTheFooterNamesTheDensity() throws {
+        let image = try Self.image()
+        var input = Self.input({ var m = Self.method(); m.thickness = .init(nanometres: 80, sigmaNanometres: 15); return m }(), image: image)
+        input.metadata = Self.veloxMetadata(from: image.metadata)
+        func mg(_ r: PooledQuantification) throws -> Double { try #require(r.rows.first { $0.element == "Mg" }?.atomicPercent) }
+        func footer(_ r: PooledQuantification) throws -> String { try #require(r.footerLines.first { $0.hasPrefix("absorption: ") }) }
+        let rule = try PooledQuantifier.run(input, tables: Self.tables)
+        #expect(try footer(rule).contains("weight mean of the elements, exSpy's rule"), "\(rule.footerLines)")
+        #expect(!rule.warnings.contains { $0.contains("as a gas") })
+        input.method.densityGPerCm3 = 2.7
+        let near = try PooledQuantifier.run(input, tables: Self.tables)
+        #expect(try footer(near).contains("density 2.7 g/cm\u{00B3} (typed)"), "\(near.footerLines)")
+        input.method.densityGPerCm3 = 8
+        let heavy = try PooledQuantifier.run(input, tables: Self.tables)
+        #expect(try abs(mg(near) - mg(rule)) < abs(mg(heavy) - mg(rule)))
+        #expect(try mg(heavy) != mg(rule))
+        input.method.densityGPerCm3 = -1
+        guard case .refused(let why) = try PooledQuantifier.run(input, tables: Self.tables).absorption else { Issue.record(); return }
+        #expect(why.contains("density"), "\(why)")
+    }
+
+    /// An oxide on exSpy's mean density is warned about, with O named; the typed density takes the warning away and corrects O upwards.
+    @Test func testAnOxideWithoutADensityIsWarnedAbout() throws {
+        let image = try Self.image()
+        let axis = image.energyAxis
+        func gaussian(_ line: String, _ area: Double) throws -> [Double] {
+            let e0 = try #require(XRayLines.line(line)).energy
+            let sigma: Double = try #require(XRayLines.fwhm(resolutionMnKaEV: 130, atEnergy: e0)) / 2.3548200450309493
+            let height: Double = area * axis.scale / (sigma * (2 * Double.pi).squareRoot())
+            return (0 ..< axis.size).map { i -> Double in
+                let z: Double = (axis.offset + axis.scale * Double(i) - e0) / sigma
+                return height * exp(-0.5 * z * z)
+            }
+        }
+        let mg = try gaussian("Mg_Ka", 1e6), o = try gaussian("O_Ka", 5e5)
+        var m = Self.method(elements: [("Mg", .quantify), ("O", .quantify)])
+        m.background = .wholeRangePolynomial6; m.lockEnergyAxis = true; m.thickness = .init(nanometres: 100, sigmaNanometres: 0)
+        var input = PooledQuantificationInput(counts: zip(mg, o).map { (a: Double, b: Double) -> UInt64 in UInt64((a + b + 100).rounded()) }, axis: axis, method: m, metadata: Self.veloxMetadata(from: image.metadata),
+                                              regionName: "MgO", pixelCount: 1)
+        let rule = try PooledQuantifier.run(input, tables: Self.tables)
+        #expect(rule.warnings.contains { $0.contains("with O as a gas") }, "\(rule.warnings) \(rule.footerLines)")
+        input.method.densityGPerCm3 = 3.58
+        let typed = try PooledQuantifier.run(input, tables: Self.tables)
+        #expect(!typed.warnings.contains { $0.contains("as a gas") }, "\(typed.warnings)")
+        func oxygen(_ r: PooledQuantification) throws -> Double { try #require(r.rows.first { $0.element == "O" }?.atomicPercent) }
+        #expect(try oxygen(typed) > oxygen(rule) + 1)
+    }
+
     @Test func testARunWithoutABeamEnergyOrElementsIsRefused() throws {
         let image = try Self.image()
         var meta = image.metadata; meta.beamEnergyKeV = nil           // a file that states no beam energy (the simulated GMS file now does)

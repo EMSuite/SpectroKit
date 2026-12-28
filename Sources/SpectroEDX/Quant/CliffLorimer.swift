@@ -75,10 +75,14 @@ package nonisolated enum CliffLorimer {
     /// Mass thickness in kg/m^2 from weight PERCENT, element symbols and a
     /// thickness in nm: sum_i wt%_i * t * rho_i * 1e-8 (eXSpy lines 950-964; the
     /// weight-fraction mean of the pure-element densities).
-    package static func massThickness(weightPercent: [Double], elements: [String], thicknessNm: Double) throws -> Double {
+    ///
+    /// That mean takes O, N, F, Cl at the density of the gas, so it gives MgO 1.05 g/cm^3 where the crystal has 3.58 (SpectroKit#62).
+    /// `densityGPerCm3`, the specimen's own density, replaces it: rho * t. eXSpy has no such input; nil is its rule.
+    package static func massThickness(weightPercent: [Double], elements: [String], thicknessNm: Double, densityGPerCm3: Double? = nil) throws -> Double {
         guard weightPercent.count == elements.count else {
             throw QuantError.countMismatch("One weight percent per element.")
         }
+        if let rho = densityGPerCm3 { return rho * thicknessNm * 1e-6 }
         var mt = 0.0
         for (w, el) in zip(weightPercent, elements) {
             guard let e = QuantElementData.entry(el) else { throw QuantError.unknownElement(el) }
@@ -86,5 +90,10 @@ package nonisolated enum CliffLorimer {
             mt += w * thicknessNm * rho * 1e-8
         }
         return mt
+    }
+
+    /// The elements among `elements` whose table density is that of the gas (below 0.01 g/cm^3; the lightest solid, Li, has 0.53).
+    package static func gases(_ elements: [String]) -> [String] {
+        elements.filter { (QuantElementData.entry($0)?.density ?? 1) < 0.01 }
     }
 }

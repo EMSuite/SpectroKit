@@ -99,15 +99,17 @@ package nonisolated struct AbsorptionResult: Sendable {
 }
 
 package nonisolated enum AbsorptionCorrection {
-    /// Cliff-Lorimer with absorption; `thicknessNm` is the known film thickness.
+    /// Cliff-Lorimer with absorption; `thicknessNm` is the known film thickness, `densityGPerCm3` the specimen's density (nil: eXSpy's mean of
+    /// the element densities at each step's composition, `CliffLorimer.massThickness`).
     package static func cliffLorimer(
-        intensities: [Double], kFactors: [Double], setup: AbsorptionSetup, thicknessNm: Double,
+        intensities: [Double], kFactors: [Double], setup: AbsorptionSetup, thicknessNm: Double, densityGPerCm3: Double? = nil,
         options: AbsorptionIterationOptions = .init(), singleLine: CliffLorimer.SingleLinePolicy = .refuse
     ) throws -> AbsorptionResult {
         try iterate(options: options, count: intensities.count, summary: setup.geometry.segmentSummary) { acf in
             let w = try CliffLorimer.weightFractions(intensities: intensities, kFactors: kFactors, absorption: acf, singleLine: singleLine)
             let pct = w.map { $0 * 100 }
-            let mt = try CliffLorimer.massThickness(weightPercent: pct, elements: setup.elements, thicknessNm: thicknessNm)
+            let mt = try CliffLorimer.massThickness(weightPercent: pct, elements: setup.elements, thicknessNm: thicknessNm,
+                                                    densityGPerCm3: densityGPerCm3)
             return (pct, mt, nil, try setup.factors(weightPercent: pct, massThickness: mt))
         }
     }

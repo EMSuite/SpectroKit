@@ -497,7 +497,6 @@ public nonisolated enum PooledQuantifier {
         var kSet: KFactorSet?
         var abundanceRefusal: String?
         let absorptionPlan = absorptionPlan(method, input.metadata, tables)
-        let absorption = absorptionPlan.status
         let referenceName = referenceIndex.map { rows[$0].element }
         do {
             try abundance(rows: &rows, groupIndex: groupIndex, fit: fit, quantified: quantified, method: &method,
@@ -509,7 +508,14 @@ public nonisolated enum PooledQuantifier {
             abundanceRefusal = (error as? LocalizedError)?.errorDescription ?? "\(error)"
         }
 
+        if let w = gasDensityWarning(absorptionPlan, rows: rows) { warnings.append(w) }
+
         let isML = method.estimator == .poissonMaximumLikelihood
+        var absorption = absorptionPlan.status
+        if case .applied(let s) = absorption {
+            let density = densityText(absorptionPlan, rows: rows)
+            if !density.isEmpty { absorption = .applied(s + ", " + density) }
+        }
         let quality = isML ? fit.reducedDeviance : fit.pearsonReducedChiSquared
         let qualityLabel = isML ? "reduced deviance" : "\u{03C7}\u{00B2}\u{1D63} (Pearson)"
 
@@ -661,6 +667,35 @@ public nonisolated enum PooledQuantifier {
         var status: PooledQuantification.AbsorptionStatus
         var geometry: FourDetectorGeometry?
         var thickness: QuantificationMethod.Thickness?
+        /// The typed density, g/cm^3; nil is exSpy's mean of the element densities.
+        var density: Double?
+    }
+
+    /// The density the correction used, for the footer: the typed one, or the elements' mean at the final composition (exSpy's rule).
+    private static func densityText(_ plan: AbsorptionPlan, rows: [PooledQuantification.Row]) -> String {
+        if let rho = plan.density { return String(format: "density %.4g g/cm\u{00B3} (typed)", rho) }
+        guard let t = plan.thickness?.nanometres, let mean = elementMeanDensity(rows, thicknessNm: t) else { return "" }
+        return String(format: "density %.3g g/cm\u{00B3} (weight mean of the elements, exSpy's rule)", mean)
+    }
+
+    private static func elementMeanDensity(_ rows: [PooledQuantification.Row], thicknessNm t: Double) -> Double? {
+        let wt = rows.compactMap(\.weightPercent)
+        guard !wt.isEmpty, wt.count == rows.count, let mt = try? CliffLorimer.massThickness(weightPercent: wt, elements: rows.map(\.element), thicknessNm: t) else { return nil }
+        return mt / t * 1e6
+    }
+
+    /// The share of gas-forming elements (O, N, F, Cl and the noble gases) above which the footer's density gets a warning, wt%. exSpy's mean loses
+    /// at least about this share of the density, so below it the thickness is the larger error. A stated choice, not a measurement.
+    package static let gasShareWarningPercent = 5.0
+
+    /// Why exSpy's mean density is wrong for this composition, or nil: O and the like enter it with the density of the gas.
+    private static func gasDensityWarning(_ plan: AbsorptionPlan, rows: [PooledQuantification.Row]) -> String? {
+        guard plan.geometry != nil, plan.density == nil, let t = plan.thickness?.nanometres, let mean = elementMeanDensity(rows, thicknessNm: t) else { return nil }
+        let gases = CliffLorimer.gases(rows.map(\.element))
+        let share = rows.filter { gases.contains($0.element) }.reduce(0) { $0 + ($1.weightPercent ?? 0) }
+        guard share > gasShareWarningPercent else { return nil }
+        return String(format: "the absorption correction took a density of %.3g g/cm\u{00B3}, with %@ as a gas: too low for a compound, so it corrects too little. Type the specimen's density",
+                      mean, gases.joined(separator: ", "))
     }
 
     private static func absorptionPlan(_ method: QuantificationMethod, _ meta: SpectrumImageMetadata,
@@ -674,11 +709,14 @@ public nonisolated enum PooledQuantifier {
         guard let t = method.thickness, t.nanometres > 0, t.nanometres.isFinite, t.sigmaNanometres >= 0, t.sigmaNanometres.isFinite else {
             return AbsorptionPlan(status: .refused("no thickness is typed (nm): type one in the Quantify inspector"))
         }
+        if let rho = method.densityGPerCm3, !(rho.isFinite && rho > 0) {
+            return AbsorptionPlan(status: .refused("the typed density is not a positive number (g/cm\u{00B3})"))
+        }
         guard tables != nil else { return AbsorptionPlan(status: .refused("the mass-absorption table is not available")) }
         let toa = g.segments.map(\.takeOffDegrees)
         let s = String(format: "four-detector weighted transmission, %d segment%@ (take-off %.1f\u{2013}%.1f\u{00B0}), thickness %g \u{00B1} %g nm, badged",
                        g.segments.count, g.segments.count == 1 ? "" : "s", toa.min() ?? 0, toa.max() ?? 0, t.nanometres, t.sigmaNanometres)
-        return AbsorptionPlan(status: .applied(s), geometry: g, thickness: t)
+        return AbsorptionPlan(status: .applied(s), geometry: g, thickness: t, density: method.densityGPerCm3)
     }
 
     // MARK: at%
@@ -742,7 +780,7 @@ public nonisolated enum PooledQuantifier {
         let kSig = q.map { kSet.relSigma($0) ?? method.sigmaK }
 
         // 2. Absorption (decided by `absorptionPlan`).
-        let geom = plan.geometry, thickness = plan.thickness
+        let geom = plan.geometry, thickness = plan.thickness, density = plan.density
         let energies = rows.map { XRayLines.line($0.groupID)?.energy ?? 0 }
 
         func evaluate(_ I: [Double], _ k: [Double], t: Double?, geometry g: (any AbsorptionGeometry)?) throws -> (wt: [Double], at: [Double]) {
@@ -751,7 +789,8 @@ public nonisolated enum PooledQuantifier {
             if let g, let t, let tables {
                 let setup = AbsorptionSetup(elements: q, lineEnergiesKeV: energies, geometry: g, table: tables.mac)
                 let opts = AbsorptionIterationOptions(convergence: policy.absorptionConvergencePercent, maxIterations: policy.absorptionMaxIterations)
-                wt = try AbsorptionCorrection.cliffLorimer(intensities: pos, kFactors: k, setup: setup, thicknessNm: t, options: opts, singleLine: policy.singleLine).composition
+                wt = try AbsorptionCorrection.cliffLorimer(intensities: pos, kFactors: k, setup: setup, thicknessNm: t, densityGPerCm3: density,
+                                                           options: opts, singleLine: policy.singleLine).composition
             } else {
                 wt = try CliffLorimer.weightFractions(intensities: pos, kFactors: k, singleLine: policy.singleLine).map { $0 * 100 }
             }
