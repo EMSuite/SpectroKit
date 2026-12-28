@@ -150,6 +150,24 @@ struct EELSAlignmentTests {
         #expect(result.shiftEV[0] != nil)
     }
 
+    /// The subpixel pass compares with the first pixel the mask leaves. exSpy compares with the pixel its navigator stands on, (0, 0) unless the
+    /// user moved it; an empty, masked pixel there moves every other spectrum by the whole window. The numbers are exSpy 0.3.2's own
+    /// (HyperSpy 2.4.0) on this 4 x 3 map with `mask`, `crop=False`: `reference_indices=(1, 0)`, against -5.5 eV everywhere at its default.
+    @Test(arguments: [true, false]) func testAMaskedFirstPixelIsNotTheReference(calibrate: Bool) throws {
+        let planted = [0, 0, 0.5, 1, 0, 0.25, -0.5, 2, 0, 1.5, -1, 0]                // channels of 0.5 eV
+        let expected = [0.090909, -0.075758, -0.409091, 0.090909, 0.007576, 0.424242, -0.909091, 0.090909, -0.575758, 0.590909, 0.090909]
+        var counts = [Double](repeating: 0, count: 40)                             // pixel 0: nothing in it
+        for p in 1..<12 { counts += (0..<40).map { 1000 * exp(-pow((Double($0) - 10 - planted[p]) / 1.5, 2)) + 1 } }
+        let image = try LowLossSpectrumImage(nx: 4, ny: 3, channels: 40, counts: counts, energyOffsetEV: -5, energyScaleEV: 0.5)
+        let mask = (0..<12).map { $0 == 0 }
+        let result = try EELSAlignment.alignZeroLossPeak(image, mask: mask, options: ZeroLossAlignmentOptions(calibrate: calibrate, crop: false))
+        #expect(result.shiftEV[0] == nil)
+        for p in 1..<12 {
+            let shift = try #require(result.shiftEV[p])
+            #expect(isEqual(shift, expected[p - 1], accuracy: 1e-6), "pixel \(p): \(shift) eV")
+        }
+    }
+
     /// The mean centre is NumPy's nanmean (pairwise sum, 8 accumulators from 8 elements): the coarse shift of each pixel is bit-for-bit
     /// `-z + mean` with that mean. (HyperSpy's shifts of pixels near the mean are tiny non-zero numbers for the same reason; a left-to-right sum
     /// gives another mean in the last bit, and a crop index that sits on an integer number of channels can then move by one.)

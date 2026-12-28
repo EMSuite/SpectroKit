@@ -8,12 +8,14 @@
 //  Faithful details (each pinned against exSpy, Tests/SpectroEELSTests/Fixtures/eels16-*):
 //   - the coarse pass shifts every pixel to the MEAN centre, not to zero; `calibrate` then subtracts the new nan-mean centre from the offset;
 //   - the subpixel pass (`subpixel`, only for more than one pixel) cross-correlates the mean-subtracted, linearly x(ip) upsampled window of
-//     each pixel with pixel 0's, `np.correlate(ref, data, "full")`, argmax to the first index, shift = (argmax - len + 1) / ip * scale;
+//     each pixel with the reference pixel's, `np.correlate(ref, data, "full")`, argmax to the first index, shift = (argmax - len + 1) / ip * scale;
 //   - `shift1D` is linear interpolation at `axis - shift` with LINEAR EXTRAPOLATION beyond the ends (scipy `make_interp_spline(k=1)` extrapolates);
 //     the design note's "outside the axis NaN" is not what exSpy does and the pins (eels16 `shift1D` cases) say so; a NaN or zero shift leaves
 //     the pixel unchanged; `crop` keeps channels `[ceil(offset + max shift), floor(high + min shift)]`, as `shift1D`'s ilow and ihigh.
 //   - `max_shift` is a no-op in `estimate_shift1D` (clip without assignment) and `add_noise`-like options do not exist here: not offered.
-//  DEVIATION: none in the numbers. The correlation is the direct dot-product form (`vDSP_dotprD` per lag), the order NumPy's `correlate` uses.
+//  DEVIATION: the reference pixel of the subpixel pass is the first one the mask leaves. exSpy takes the pixel its navigator stands on (HyperSpy
+//  `reference_indices=None`), (0, 0) unless the user moved it, also when that pixel is masked; an empty one then moves every other spectrum by the
+//  whole window. With pixel 0 unmasked, and without a mask, both are pixel 0. No other deviation in the numbers. The correlation is the direct dot-product form (`vDSP_dotprD` per lag), the order NumPy's `correlate` uses.
 //
 
 import Foundation
@@ -122,7 +124,8 @@ public nonisolated enum EELSAlignment {
 
     // MARK: Alignment
 
-    /// exSpy `align_zero_loss_peak(calibrate, also_align, subpixel, mask, signal_range, crop, number_of_interpolation_points)`.
+    /// exSpy `align_zero_loss_peak(calibrate, also_align, subpixel, mask, signal_range, crop, number_of_interpolation_points)`. The subpixel pass
+    /// compares every pixel with the first one that is not masked (exSpy: with (0, 0), masked or not, unless the user names another).
     ///
     /// Memory (SpectroKit#94): the counts are shifted and cropped in place, at their own precision (a float32 cube is written back as
     /// float32, as NumPy writes into a float32 array), so the alignment holds one cube, not three. The images are taken: a caller that
@@ -199,7 +202,9 @@ public nonisolated enum EELSAlignment {
             if !(start > axis.lowValue) { start = axis.lowValue }
             if !(end < axis.highValue) { end = axis.highValue }
             if pixels > 1 {
-                let fine = try estimate(main, fromEV: start, toEV: end, referencePixel: 0, interpolationPoints: options.interpolationPoints,
+                // `zlpc0` has a centre, so some pixel is not masked: the first of them is the reference.
+                let reference = mask?.firstIndex(of: false) ?? 0
+                let fine = try estimate(main, fromEV: start, toEV: end, referencePixel: reference, interpolationPoints: options.interpolationPoints,
                                         mask: mask, cancelled: cancelled, progress: progress.map { p in { @Sendable f in p(0.4 + 0.4 * f) } })
                 let kept = try shifted(&main, by: fine, crop: options.crop, cancelled: cancelled)
                 keptLow += kept.lowerBound; keptHigh = keptLow + main.channels
