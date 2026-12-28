@@ -89,6 +89,25 @@ public nonisolated enum EELSDeconvolutionError: Error, Equatable, Sendable {
     case fftSetup(size: Int)
 }
 
+/// A continued spectrum image would take more memory than the caller allows (`memoryLimit`). Nothing was allocated.
+public nonisolated struct EELSMemoryLimitError: LocalizedError, Equatable, Sendable {
+    public let neededBytes: Int
+    public let limitBytes: Int
+
+    public init(neededBytes: Int, limitBytes: Int) {
+        self.neededBytes = neededBytes
+        self.limitBytes = limitBytes
+    }
+
+    public var errorDescription: String? {
+        "Continuing the spectra past their last channel needs \(Self.gigabytes(neededBytes)) of memory, and \(Self.gigabytes(limitBytes)) may be used for it. Work on a part of the map, or bin it."
+    }
+
+    private static func gigabytes(_ bytes: Int) -> String {
+        String(format: "%.1f GB", locale: Locale(identifier: "en_US_POSIX"), Double(bytes) / 1_073_741_824)
+    }
+}
+
 public nonisolated enum EELSModelError: Error, Equatable, Sendable {
     case noEdgeInRange(fromEV: Double, toEV: Double)
     case edgeNotBundled(String)

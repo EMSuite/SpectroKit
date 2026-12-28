@@ -39,14 +39,28 @@ struct EELSTrapRefusalTests {
         }
     }
 
-    /// 2^38 channels are 2 TiB of Doubles: within Int, past any machine's memory budget (#138). Before, the guard let 2^40 values
+    /// 2^38 channels are 2 TiB of Doubles: within Int, past any machine's memory (#138). Before, the guard let 2^40 values
     /// through and the allocation ended the process.
-    @Test func anExtrapolationPastTheMemoryBudgetIsRefused() throws {
+    @Test func anExtrapolationPastTheMemoryLimitIsRefused() throws {
         let img = try image()
-        #expect(throws: EELSDeconvolutionError.extrapolationWindowTooWide(window: 1 << 38, channels: 40)) {
+        #expect(EELSSpectrumOps.defaultMemoryLimit == Int(ProcessInfo.processInfo.physicalMemory / 2))
+        #expect(throws: EELSMemoryLimitError(neededBytes: ((1 << 38) + 40) * 8, limitBytes: EELSSpectrumOps.defaultMemoryLimit)) {
             try EELSSpectrumOps.powerLawExtrapolation(img, windowChannels: 10, extrapolationChannels: 1 << 38)
         }
         #expect(try EELSSpectrumOps.powerLawExtrapolation(img, windowChannels: 10, extrapolationChannels: 1024).image.channels == 1064)
+    }
+
+    /// An app on an iPad says how much it may use: 40 + 24 channels are 512 bytes.
+    @Test func theCallersMemoryLimitHoldsToTheByte() throws {
+        let img = try image()
+        func extended(_ limit: Int) throws -> CoreLossSpectrumImage {
+            try EELSSpectrumOps.powerLawExtrapolation(img, windowChannels: 10, extrapolationChannels: 24, memoryLimit: limit).image
+        }
+        #expect(try extended(512).counts == EELSSpectrumOps.powerLawExtrapolation(img, windowChannels: 10, extrapolationChannels: 24).image.counts)
+        let refused = EELSMemoryLimitError(neededBytes: 512, limitBytes: 511)
+        #expect(throws: refused) { try extended(511) }
+        #expect(EELSMemoryLimitError(neededBytes: 5 << 30, limitBytes: 3 << 29).errorDescription
+            == "Continuing the spectra past their last channel needs 5.0 GB of memory, and 1.5 GB may be used for it. Work on a part of the map, or bin it.")
     }
 
     @Test func aTaperOffsetPastIntIsRefused() throws {
