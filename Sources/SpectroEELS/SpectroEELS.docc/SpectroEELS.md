@@ -48,6 +48,10 @@ Read <doc:Thickness-and-areal-density> for how the two fit together.
 - ``EdgeUnavailable``
 - ``EELSEdgeError``
 
+### How far the cross sections may be off
+
+- ``EELSCrossSectionUncertainty``
+
 ### Which edges a spectrum shows
 
 - ``EELSEdgeProposer``

@@ -19,7 +19,7 @@ Live:
 - **EELS**: t/lambda thickness, zero-loss alignment, power-law extrapolation, Fourier-log, Fourier-ratio and Richardson-Lucy
   deconvolution, the edge model fit (joint, or per-edge windows with a 1σ per edge intensity) on 383 bundled K, L and M edges, the MLLS
   fit, composition in at% and wt% for every element with an edge, region sums; suggested edges (`EELSEdgeProposer`) and
-  exSpy's edge look-up (`EELSEdgeTable`).
+  exSpy's edge look-up (`EELSEdgeTable`); the cross sections' own uncertainty with its source (`EELSCrossSectionUncertainty`).
 - **Results kept with a file**: `EELSModelResult`, `EELSMLLSResult` and `EDXQuantificationMaps` are `Codable`; reading refuses what does not fit
   its image, and the names in the stored form stay as they are (SpectroKit#164).
 - **SpectroCore**: line-profile pooling, display smoothing, sparse regions; a spectrum image's counts a band of scan rows at a time
