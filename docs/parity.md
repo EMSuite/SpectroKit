@@ -66,19 +66,19 @@ absorption loop must stop on the same iteration.
 
 | state | EDS | EELS | shared | all |
 |---|---|---|---|---|
-| present | 25 | 24 | 10 | 59 |
+| present | 26 | 25 | 12 | 63 |
 | partial | 8 | 2 | 0 | 10 |
 | missing | 13 | 9 | 1 | 23 |
 | not planned | 4 | 4 | 0 | 8 |
-| rows | 50 | 39 | 11 | 100 |
+| rows | 51 | 40 | 13 | 104 |
 
 Recounted from the rows themselves at 0.10.0 (a script over the seven-column tables; it reproduces the 0.8.1 summary of 88 rows exactly). The 0.9.0 summary had not been
 recounted after the 0.9.0 EELS rows were added, so the EELS column moves by more than the 0.10.0 changes alone (Richardson-Lucy now present, the MLLS fit added); the EDS column gains
 four rows (sum and escape peaks, k-factor import, sigma on wt% and at%, the per-region result). The three-column tables above (CI portability, with the new line-profile,
 smoothing and sparse-transport rows) are not part of this count.
 
-Of the present rows: BIT 10, TOL 34, DEV 8, NOPIN 5, and two rows with their own code (EXACT, NP). By priority: study 67 rows
-(52 present, 15 partial or missing), useful 25,
+Of the present rows: BIT 11, TOL 34, DEV 9, NOPIN 5, NO 2, and two rows with their own code (EXACT, NP). By priority: study 69 rows
+(55 present, 14 partial or missing), useful 27,
 not planned 8.
 
 Before this audit (0.7.1): 88 rows, 8 BIT, 21 TOL, 7 DEV, 10 PART, 2 NOPIN, 32 NO, 8 NP. 0.8.0 makes quantification public (7 rows from package or missing to public present or deviating).
@@ -286,16 +286,29 @@ HyperSpy multiplies the variance of every least-squares parameter by the residua
 quantification gives no error at all. For Gatan's DigitalMicrograph no published formula was found (28 Dec 2026), so nothing is claimed
 to match it. The kit does what HyperSpy does, in three places: the MLLS fit (always did, equal to HyperSpy's `p_std`), the EDS fit's
 net counts and everything computed from them (`PooledQuantification.Row.misfitFactor`), and the EELS edge with its own windows
-(`EdgeIntensityPixel.intensityStd`, `signalReducedChiSquared`). Two departures in the last two: a χ²ᵣ below 1 does not shrink the
+(`EdgeIntensityPixel.intensityStd`, with `signalReducedChiSquared` and `backgroundReducedChiSquared`). Two departures in the last two: a χ²ᵣ below 1 does not shrink the
 error (the counts' Poisson variance is known), and an EDS line also takes the χ²ᵣ of the channels around it (1.5 FWHM either side) where
 chance does not explain it, because one missing line is lost in the average over a whole spectrum.
 
 **The rule has a limit.** It takes the misfit as random from channel to channel. A missing peak is not: with one planted on O K the
 intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 8440 ± 2995
-counts where 96 are planted. So from an enlargement of 3 on the result also says that the model does not describe the spectrum there
-(`PooledQuantification.warnings`, `EELSModelResult.fitWarnings(pixel:)`), to be shown with the number. Tests:
-`DemoEDXPoolTests.aWrongModelHasALargeSigma`, `EdgeWindowsTests.testAWrongModelHasALargeSigma`; for the right model the scatter test
-(`testIntensityStdMatchesTheScatter`) holds as before.
+counts where 96 are planted. So the result also says in words that the value can be off by more than its error, to be shown with the
+number. EDS (`PooledQuantification.warnings`): from an enlargement of 1.2 on. EELS (`EELSModelResult.fitWarnings(pixel:)`,
+`misfitBeyondNoise`): when the signal or the background window's χ²ᵣ is more than 4 standard deviations above 1, per channel or summed
+over 8 blocks of channels. Counted on planted EELS spectra: a broad bump that puts O K 34 % off is caught in 38 of 40, a peak under the
+background window and a sharp peak at few counts in 40 of 40; the right model is warned about in at most 1 of 100. A fault that looks
+like background or like the edge itself cannot be seen in χ² and gets no warning. The MLLS fit has the enlarged error but no warning of
+its own. Tests: `DemoEDXPoolTests.aWrongModelHasALargeSigma`, `aModestFaultIsWarnedAbout`, `EdgeWindowsTests.testAWrongModelHasALargeSigma`,
+`testTheWarningFindsWrongModelsAndLeavesRightOnesAlone`; for the right model the scatter test (`testIntensityStdMatchesTheScatter`) holds as before.
+
+## How far the EELS cross sections may be off
+
+The error on an EELS intensity is the fit's alone. An at% or a ratio also carries the error of the computed cross sections, which is
+often larger. `EELSCrossSectionUncertainty` gives it apart: 5 % for a K edge, 15 % for an L edge, so 7 % on a ratio of two K edges and
+16 % on K to L; nothing for M edges, where the source says "even greater" and gives no figure. Source: Craven et al., Ultramicroscopy
+170 (2016) 113 (doi:10.1016/j.ultramic.2016.08.012), introduction and conclusions, after Egerton's book. That paper measured its own
+carbides and nitrides closer than that (ratios of 0.98 to 1.02 to Hartree-Slater), and Egerton (J. Res. NBS 93 (1988) 372) gives about
+10 % for hydrogenic K edges. The figures are for those cross sections, not for the dft table used here, and nothing here was measured.
 
 ## Oxides: the density in the EDS absorption correction
 
@@ -309,8 +322,8 @@ the k-factor there is computed, not measured; which of the two it is has not bee
 
 ## A weak line below a strong one: Mg beside Al
 
-On the simulated AlMgSi pools (Mg 0.6 at%, Al Kα about 300 times stronger, no noise) Mg Kα reads 59 to 77 % too high with the default
-background (exSpy's polynomial) and no measured tail, and 16 to 43 % too low with the continuum split at the Al K edge. χ²ᵣ hardly shows
+On the simulated AlMgSi pools (Mg 0.6 at%, Al Kα about 300 times stronger, no noise) Mg Kα reads 72 to 77 % too high with the default
+background (exSpy's polynomial) and no tail, 59 to 64 % with a measured tail, and 16 to 43 % too low with the continuum split at the Al K edge. χ²ᵣ hardly shows
 it, so the error cannot; the result warns about any quantified line within 4 FWHM below a line at least 50 times stronger
 (SpectroKit#60). With a calibrated tail and the split continuum every pool is right to 5 % but the matrix map (-14 %): that pool holds a
 little Ga (138 counts of Lα at 1.10 keV), and with Ga in the fit it is right to 5 % too.

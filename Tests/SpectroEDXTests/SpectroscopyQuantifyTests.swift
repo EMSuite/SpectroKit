@@ -44,7 +44,7 @@ struct SpectroscopyQuantifyTests {
 
     // MARK: - R7 (wp3e item 2): the misfit is shown and exported
 
-    /// "chi2_r 54.8 (Pearson)" beside the result and the footer line "sigma is counting statistics at chi2_r = 1; this fit is at <x>",
+    /// "chi2_r 54.8 (Pearson)" beside the result and the footer line "sigma is counting statistics alone where chi2_r is 1 or less; this fit is at <x>",
     /// which the export carries. Mutation: drop `footer.append(sigmaFitLine(...))` in `PooledQuantifier.run` - red.
     @Test func testTheFitsChiSquaredIsShownAndExportedBesideTheSigmaScope() throws {
         let r = try PooledQuantifier.run(Self.input(Self.method(), image: try Self.image()), tables: Self.tables)
@@ -53,14 +53,14 @@ struct SpectroscopyQuantifyTests {
         #expect(x.hasPrefix("\u{03C7}\u{00B2}\u{1D63} ") && x.hasSuffix(" (Pearson)"), "\(x)")
         let value = x.dropFirst(4).dropLast(" (Pearson)".count)
         #expect(isEqual(Double(value) ?? -1, r.quality, accuracy: 0.5))
-        let line = try #require(r.footerLines.first { $0.hasPrefix("\u{03C3} is counting statistics at \u{03C7}\u{00B2}\u{1D63} = 1; this fit is at ") }, "\(r.footerLines)")
+        let line = try #require(r.footerLines.first { $0.hasPrefix("\u{03C3} is counting statistics alone where \u{03C7}\u{00B2}\u{1D63} is 1 or less; this fit is at ") }, "\(r.footerLines)")
         #expect(line.hasSuffix(String(value) + " (Pearson)"), "\(line)")
         #expect(SpectroscopyExport.csv(r, regionName: "w").contains("# " + line))
         // The formatting: 2 decimals under 10, 1 under 100, none above; a deviance fit says so.
         #expect(PooledQuantifier.qualityText(label: "\u{03C7}\u{00B2}\u{1D63} (Pearson)", value: 54.83) == "\u{03C7}\u{00B2}\u{1D63} 54.8 (Pearson)")
         #expect(PooledQuantifier.qualityText(label: "\u{03C7}\u{00B2}\u{1D63} (Pearson)", value: 3318.4) == "\u{03C7}\u{00B2}\u{1D63} 3318 (Pearson)")
         #expect(PooledQuantifier.qualityText(label: "reduced deviance", value: 1.024) == "reduced deviance 1.02")
-        #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.024) == "\u{03C3} is counting statistics at reduced deviance = 1; this fit is at 1.02")
+        #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.024) == "\u{03C3} is counting statistics alone where reduced deviance is 1 or less; this fit is at 1.02")
     }
 
     // MARK: - The pooled fit against truth

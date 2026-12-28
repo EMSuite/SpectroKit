@@ -491,8 +491,11 @@ public nonisolated enum PooledQuantifier {
                 let ratio = rows[i].net / rows[ri].net
                 rows[i].kFreeRatio = ratio
                 if rows[i].net > 0 {
-                    let rel = fit.ratioRelativeVariance(g, gr), misfit = max(rows[i].misfitFactor, rows[ri].misfitFactor)
-                    rows[i].kFreeSigma = rel.isFinite && rel >= 0 ? ratio * rel.squareRoot() * misfit : rows[i].sigma / rows[ri].net
+                    // Each area's variance times its own misfit factor squared, their covariance times both factors, as the at% (`abundance`).
+                    let rel = fit.ratioRelativeVariance(g, gr), fi = rows[i].misfitFactor, fr = rows[ri].misfitFactor
+                    let vi = pow(fit.sigma(at: g) / rows[i].net, 2), vr = pow(fit.sigma(at: gr) / rows[ri].net, 2)
+                    let scaled = fi == 1 && fr == 1 ? rel : fi * fi * vi + fr * fr * vr - fi * fr * (vi + vr - rel)
+                    rows[i].kFreeSigma = scaled.isFinite && scaled >= 0 ? ratio * scaled.squareRoot() : rows[i].sigma / rows[ri].net
                 } else {
                     rows[i].kFreeSigma = rows[i].sigma / rows[ri].net
                 }
@@ -595,10 +598,10 @@ public nonisolated enum PooledQuantifier {
         return "\(name) \(formattedQuality(value))\(suffix)"
     }
 
-    /// "\u{03C3} is counting statistics at \u{03C7}\u{00B2}\u{1D63} = 1; this fit is at 54.8 (Pearson)": what every shown sigma assumes, and what this fit is.
+    /// "\u{03C3} is counting statistics alone where \u{03C7}\u{00B2}\u{1D63} is 1 or less; this fit is at 54.8 (Pearson)": when a sigma holds more, and what this fit is.
     package static func sigmaFitLine(label: String, value: Double) -> String {
         let (name, suffix) = qualityParts(label)
-        return "\u{03C3} is counting statistics at \(name) = 1; this fit is at \(formattedQuality(value))\(suffix)"
+        return "\u{03C3} is counting statistics alone where \(name) is 1 or less; this fit is at \(formattedQuality(value))\(suffix)"
     }
 
     private static func qualityParts(_ label: String) -> (name: String, suffix: String) {
@@ -619,15 +622,16 @@ public nonisolated enum PooledQuantifier {
     /// `_calculate_covariance`: variance = covariance x RSS / (n - p)). Two departures: a chi-squared below 1 does not shrink the sigma, as the
     /// Poisson variance of the counts is known here; and the channels around the line (1.5 FWHM either side) are also looked at by themselves,
     /// because a line the model lacks is lost in the average over some thousand channels. Their value counts only where chance does not explain it
-    /// (3 standard deviations of a reduced chi-squared above 1).
+    /// (3 standard deviations above 1; one channel's term has the variance 2 + 1/mu for Poisson counts of mean mu).
     package static func misfitFactor(_ fit: EDSFitResult, group g: Int, quality: Double, axis: EnergyAxis, resolutionMnKaEV: Double) -> Double {
         var worst = quality.isFinite ? max(quality, 1) : 1
         if let e = XRayLines.line(fit.groupIDs[g])?.energy, let fwhm = XRayLines.fwhm(resolutionMnKaEV: resolutionMnKaEV, atEnergy: e) {
-            var sum = 0.0, n = 0.0
+            var sum = 0.0, variance = 0.0, n = 0.0
             for (k, c) in fit.channels.enumerated() where abs(axis.offset + axis.scale * Double(c) - e) <= 1.5 * fwhm {
                 sum += fit.standardizedResidual[k] * fit.standardizedResidual[k]; n += 1
+                variance += 2 + 1 / max(fit.model[k], 1e-3)
             }
-            if n >= 3, sum / n > 1 + 3 * (2 / n).squareRoot() { worst = max(worst, sum / n) }
+            if n >= 3, sum / n > 1 + 3 * variance.squareRoot() / n { worst = max(worst, sum / n) }
         }
         return worst.squareRoot()
     }
@@ -640,28 +644,33 @@ public nonisolated enum PooledQuantifier {
         return "\u{03C3} enlarged where the fit is bad (times \u{221A}\u{03C7}\u{00B2}\u{1D63}, as HyperSpy does): \(factors)"
     }
 
+    /// From a factor of 1.2 on the result says that the enlarged sigma may not be enough: HyperSpy's rule takes the misfit as random from channel to
+    /// channel, and a line the model lacks is not. On the simulated AlMgSi pools 1000 unlisted counts at 1.10 keV move Si by 5 of its enlarged sigmas at a
+    /// factor of 1.4.
     package static func misfitWarnings(_ rows: [PooledQuantification.Row]) -> [String] {
-        let bad = rows.filter { $0.failure == nil && $0.misfitFactor >= 3 }.map(\.element)
+        let bad = rows.filter { $0.failure == nil && $0.misfitFactor >= 1.2 }.map(\.element)
         guard !bad.isEmpty else { return [] }
-        return ["the model does not describe the spectrum at \(bad.joined(separator: ", ")): the \u{03C3} was enlarged for it, but the value itself may be wrong. "
-            + "Look for a missing element, or try the other background"]
+        return ["the fit misses the spectrum by more than its noise, which concerns \(bad.joined(separator: ", ")): the \u{03C3} was enlarged for it, but the values "
+            + "can be off by more. Look for a missing element, or try the other background"]
     }
 
     /// A weak quantified line on the low-energy side of a line at least 50 times stronger and within 4 FWHM of it: the polynomial background and the strong
     /// line's tail decide its area, not the counts. On the simulated AlMgSi pools (Mg 0.6 at%, Al K-alpha 300 times stronger; noise-free) Mg K-alpha reads
-    /// +70 to +77 % with the polynomial background and -16 to -43 % with the continuum split at the Al K edge (SpectroKit#60).
+    /// +72 to +77 % with the polynomial background and -16 to -43 % with the continuum split at the Al K edge (SpectroKit#60).
     package static func weakNeighbourWarnings(rows: [PooledQuantification.Row], fit: EDSFitResult, policy: FitPolicy) -> [String] {
-        guard !fit.warnings.contains(ContinuumForm.weakLineBiasNote) else { return [] }         // the continuum fits have their own note
+        let noted = fit.warnings.contains(ContinuumForm.weakLineBiasNote)         // the continuum fits have their own note for Mg and Si beside Al
+            && weakLineBiasApplies(groupIDs: fit.groupIDs, values: fit.values, quantified: rows.filter { $0.failure == nil }.map(\.element))
         return rows.compactMap { row in
-            guard row.failure == nil, row.net > 0, let weak = XRayLines.line(row.groupID)?.energy,
+            guard row.failure == nil, let weak = XRayLines.line(row.groupID)?.energy,
                   let reach = XRayLines.fwhm(resolutionMnKaEV: 130, atEnergy: weak).map({ 4 * $0 }) else { return nil }
             let strong = fit.groupIDs.indices.filter { i in
-                guard fit.values[i] >= 50 * row.net, let e = XRayLines.line(fit.groupIDs[i])?.energy else { return false }
+                guard fit.values[i] > 0, fit.values[i] >= 50 * max(row.net, row.sigma), let e = XRayLines.line(fit.groupIDs[i])?.energy else { return false }
                 return e > weak && e - weak <= reach
             }.max { fit.values[$0] < fit.values[$1] }
             guard let s = strong else { return nil }
             let name = fit.groupIDs[s].split(separator: "_").first.map(String.init) ?? fit.groupIDs[s]
-            return "\(row.element) lies on the low-energy side of \(name), whose line is \(String(format: "%.0f", fit.values[s] / row.net)) times stronger: the background "
+            if noted, name == "Al" { return nil }
+            return "\(row.element) lies on the low-energy side of \(name), whose line is \(row.net > 0 ? String(format: "%.0f", fit.values[s] / row.net) + " times" : "much") stronger: the background "
                 + "model\(policy.lineTail == nil ? " and the tail of the \(name) line" : "") can move \(row.element) by more than its \u{03C3}. Compare both backgrounds before you rely on it"
         }
     }

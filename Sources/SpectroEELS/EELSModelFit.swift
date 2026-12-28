@@ -46,7 +46,8 @@ public struct EdgeIntensityPixel: Sendable, Equatable, Codable {
     /// The 1 sigma of `intensity`, in the same units, from the per-edge windowed fit's error propagation under Poisson counts: the signal
     /// window's counting noise plus the background power law's (A, r) covariance (the concept behind Egerton's h factor), each multiplied by the
     /// reduced chi-squared of its own window where that is above 1, so the sigma grows when the model does not fit. HyperSpy scales the variance of
-    /// every least-squares fit so (`BaseModel._calculate_parameter_std`); unlike there, a chi-squared below 1 does not shrink it. It is the sigma of the unclamped estimator (an intensity clamped at 0 keeps the unclamped estimator's sigma), and it assumes the counts are
+    /// every least-squares fit so (`BaseModel._calculate_parameter_std`); unlike there, a chi-squared below 1 does not shrink it. It is the sigma
+    /// of the unclamped estimator (an intensity clamped at 0 keeps the unclamped estimator's sigma), and it assumes the counts are
     /// raw detected counts (variance = mean). nil on the joint (non-windowed) fit, wherever `intensity` is nil (failed or masked pixels), and
     /// for every edge after the first when `EELSModelOptions.stripPrecedingEdges` is on (the stripped spectrum is not Poisson and the earlier
     /// edge's error is not carried). On a convolved fit the areal density's sigma is `intensityStd` x 1e10. `validation: "none"`.
@@ -54,9 +55,15 @@ public struct EdgeIntensityPixel: Sendable, Equatable, Codable {
     /// How well the edge fits on its signal window: Pearson's reduced chi-squared of the counts against background plus edge. About 1 for raw counts and a
     /// right model; `intensityStd` holds its square root where it is above 1. nil wherever `intensityStd` is, and in results saved before it existed.
     public let signalReducedChiSquared: Double?
-    init(intensity: Double?, arealDensityPerNM2: Double?, unavailable: EELSUnavailable?, intensityStd: Double? = nil, signalReducedChiSquared: Double? = nil) {
+    /// The same for the power law on the edge's background window.
+    public let backgroundReducedChiSquared: Double?
+    /// Whether one of the two is above what counting noise explains (`EELSModelFit.chanceLimit`): `EELSModelResult.fitWarnings(pixel:)` then says so.
+    public let misfitBeyondNoise: Bool?
+    init(intensity: Double?, arealDensityPerNM2: Double?, unavailable: EELSUnavailable?, intensityStd: Double? = nil, signalReducedChiSquared: Double? = nil,
+         backgroundReducedChiSquared: Double? = nil, misfitBeyondNoise: Bool? = nil) {
         self.intensity = intensity; self.arealDensityPerNM2 = arealDensityPerNM2; self.unavailable = unavailable; self.intensityStd = intensityStd
-        self.signalReducedChiSquared = signalReducedChiSquared
+        self.signalReducedChiSquared = signalReducedChiSquared; self.backgroundReducedChiSquared = backgroundReducedChiSquared
+        self.misfitBeyondNoise = misfitBeyondNoise
     }
 }
 
@@ -105,17 +112,18 @@ public struct EELSModelResult: Sendable, Codable {
         return eb[pixel][edge]?.r
     }
 
-    /// One sentence for each edge whose model does not describe its signal window at this pixel: a reduced chi-squared of 9 or more, where the sigma was
-    /// enlarged at least threefold. To be shown with the numbers: the enlarged sigma takes the misfit as random from channel to channel (HyperSpy's rule),
-    /// and a peak or a hidden edge the model lacks is not, so the intensity can be further off than it says. Raw counts only: on deconvolved or scaled data
-    /// a chi-squared says nothing. Empty for the joint fit, which has no sigma.
+    /// One sentence for each edge whose model misses the counts by more than their noise at this pixel, on its signal or its background window. To be shown with
+    /// the numbers: the enlarged sigma takes the misfit as random from channel to channel (HyperSpy's rule), and a peak or a hidden edge the model lacks
+    /// is not, so the intensity can be further off than it says. Raw counts only: on deconvolved or scaled data a chi-squared says nothing.
+    /// Empty for the joint fit, which has no sigma.
     public func fitWarnings(pixel: Int) -> [String] {
         guard pixel >= 0, pixel < pixels.count else { return [] }
         return zip(edges, pixels[pixel]).compactMap { edge, value in
-            guard let chi = value.signalReducedChiSquared, chi >= 9 else { return nil }
-            let figure = chi >= 1e5 ? String(format: "%.1e", chi) : String(format: "%.0f", chi)
-            return "\(edge.element) \(edge.subshell): the model does not describe the signal window (\u{03C7}\u{00B2}/dof \(figure)). The \u{03C3} was enlarged for it, "
-                + "but the value itself may be wrong by more. Look for a missing edge, or move the windows"
+            guard value.misfitBeyondNoise == true, let signal = value.signalReducedChiSquared, let background = value.backgroundReducedChiSquared else { return nil }
+            let chi = max(signal, background), window = signal >= background ? "signal" : "background"
+            let figure = String(format: chi >= 1e5 ? "%.1e" : chi >= 10 ? "%.0f" : "%.1f", chi)
+            return "\(edge.element) \(edge.subshell): the fit misses the counts in the \(window) window by more than their noise (\u{03C7}\u{00B2}/dof \(figure)). "
+                + "The \u{03C3} was enlarged for it, but the value can be off by more. Look for a missing edge or peak, or move the windows"
         }
     }
 
@@ -431,6 +439,8 @@ public enum EELSModelFit {
         var intensities: [Double] = []
         var intensityStds: [Double?] = []
         var signalChi: [Double?] = []
+        var backgroundChi: [Double?] = []
+        var beyondNoise: [Bool?] = []
         var rss = 0.0
         var atBound = false
     }
@@ -479,12 +489,31 @@ public enum EELSModelFit {
     }
 
     /// Pearson's chi-squared of `counts` against `model` over the degrees of freedom; channels with a model that is not positive are left out, and 1 comes back
-    /// where nothing is left to judge by.
-    private static func reducedChiSquared(counts: [Double], model: [Double], parameters: Int) -> Double {
-        var chi = 0.0, n = 0
-        for (y, m) in zip(counts, model) where m > 0 { chi += (y - m) * (y - m) / m; n += 1 }
-        return n > parameters && chi.isFinite ? chi / Double(n - parameters) : 1
+    /// where nothing is left to judge by. `beyondNoise`: it is more than `chanceLimit` standard deviations above 1, the deviation that of Poisson counts
+    /// (one channel's term has the variance 2 + 1/m); or the same holds for the sums over 8 blocks of channels, which show a broad misfit that is small in
+    /// every channel.
+    private static func reducedChiSquared(counts: [Double], model: [Double], parameters: Int) -> (value: Double, beyondNoise: Bool) {
+        var chi = 0.0, variance = 0.0, n = 0
+        for (y, m) in zip(counts, model) where m > 0 { chi += (y - m) * (y - m) / m; variance += 2 + 1 / m; n += 1 }
+        guard n > parameters, chi.isFinite else { return (1, false) }
+        let dof = Double(n - parameters)
+        let limit = { (variance: Double, dof: Double) in 1 + chanceLimit * variance.squareRoot() / dof }
+        if chi / dof > limit(variance, dof) { return (chi / dof, true) }
+        let blocks = 8
+        guard counts.count >= 3 * blocks else { return (chi / dof, false) }
+        var blockChi = 0.0, blockVariance = 0.0
+        for b in 0 ..< blocks {
+            var difference = 0.0, expected = 0.0
+            for i in b * counts.count / blocks ..< (b + 1) * counts.count / blocks where model[i] > 0 { difference += counts[i] - model[i]; expected += model[i] }
+            guard expected > 0 else { return (chi / dof, false) }
+            blockChi += difference * difference / expected; blockVariance += 2 + 1 / expected
+        }
+        let blockDof = Double(blocks - parameters)
+        return (chi / dof, blockChi / blockDof > limit(blockVariance, blockDof))
     }
+
+    /// Standard deviations above 1 from which a window's reduced chi-squared counts as a misfit and not as noise.
+    static let chanceLimit = 4.0
 
     private static func fitWindowed(
         coreLoss: CoreLossSpectrumImage, edges: [CoreLossEdge], microscope: EELSMicroscope, lowLoss: LowLossSpectrumImage?, mask: PixelMask?,
@@ -568,16 +597,17 @@ public enum EELSModelFit {
                     let intensity = max(0, cd / cc)
                     out.intensities.append(intensity)
                     if options.stripPrecedingEdges && g > 0 {
-                        out.intensityStds.append(nil); out.signalChi.append(nil)
+                        out.intensityStds.append(nil); out.signalChi.append(nil); out.backgroundChi.append(nil); out.beyondNoise.append(nil)
                     } else {
                         let power = { (k: Int) in f.a * Libm.pow(basis.energies[k], -f.r) * basis.scale }
                         let backgroundChi = reducedChiSquared(counts: yb, model: bgRows[g].flatMap { $0.map(power) }, parameters: f.atBound ? 1 : 2)
                         let signalChi = reducedChiSquared(counts: rows.map { work[$0] }, model: rows.enumerated().map { power($1) + cd / cc * column[$0] },
                                                           parameters: 1)
-                        out.signalChi.append(signalChi)
+                        out.signalChi.append(signalChi.value); out.backgroundChi.append(backgroundChi.value)
+                        out.beyondNoise.append(signalChi.beyondNoise || backgroundChi.beyondNoise)
                         out.intensityStds.append(intensityStd(
                             work: work, bgRows: bgRows[g], logE: bgLogE[g], signalRows: rows, column: column, cc: cc, a: f.a, r: f.r, atBound: f.atBound,
-                            energies: basis.energies, scale: basis.scale, signalChi: signalChi, backgroundChi: backgroundChi))
+                            energies: basis.energies, scale: basis.scale, signalChi: signalChi.value, backgroundChi: backgroundChi.value))
                     }
                     for i in 0 ..< rows.count { let e = d[i] - intensity * column[i]; out.rss += e * e }
                     if options.stripPrecedingEdges, g + 1 < m, intensity > 0 {        // strip this edge, tail included, before the next one is fitted
@@ -599,7 +629,7 @@ public enum EELSModelFit {
             }
             pixels.append((0 ..< m).map { g in
                 EdgeIntensityPixel(intensity: f.intensities[g], arealDensityPerNM2: basis.convolved ? f.intensities[g] * 1e10 : nil, unavailable: nil, intensityStd: f.intensityStds[g],
-                                   signalReducedChiSquared: f.signalChi[g])
+                                   signalReducedChiSquared: f.signalChi[g], backgroundReducedChiSquared: f.backgroundChi[g], misfitBeyondNoise: f.beyondNoise[g])
             })
             backgrounds.append(f.backgrounds[0]); perEdge.append(f.backgrounds); atBound.append(f.atBound); rss.append(f.rss)
         }

@@ -261,9 +261,9 @@ struct EdgeWindowsTests {
         }
     }
 
-    /// A wrong model never comes with a small error and no word about it. O K with a peak its cross section does not know (a near-edge structure, a hidden edge):
-    /// the intensity is 40 % off. By counting alone its error would fall to 0.2 % at 100 times the dose; now it stays at 6 %, whatever the dose. That is still
-    /// less than the 40 %, because the misfit is no noise: so the result carries a warning too. The right model has neither.
+    /// Planted wrong models get a larger error and a warning; the right one gets neither. A peak at 550 eV that O K's cross section does not know (a near-edge
+    /// structure, a hidden edge) puts the intensity 40 % off. By counting alone its error would fall to 0.2 % at 100 times the dose; now it stays at 6 %.
+    /// That is still less than the 40 %, because the misfit is no noise: hence the warning.
     @Test func testAWrongModelHasALargeSigma() throws {
         let (clean, mic, _) = try planted(curved: false)
         let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
@@ -284,9 +284,52 @@ struct EdgeWindowsTests {
             #expect(abs(try #require(right.signalReducedChiSquared) - 1) < 0.6, "\(dose): \(right)")
             #expect(try #require(wrong.signalReducedChiSquared) > 3, "\(dose): \(wrong)")
             #expect(try relative(wrong) > 0.05)
-            #expect(quiet.isEmpty, "\(quiet)")
-            #expect(warnings.count == 1 && warnings[0].hasPrefix("O K1: the model does not describe the signal window"), "\(warnings)")
+            #expect(!quiet.contains { $0.hasPrefix("O K1") }, "\(quiet)")
+            #expect(warnings.contains { $0.hasPrefix("O K1: the fit misses the counts in the signal window by more") }, "\(warnings)")
             print("EELS wrong model, dose \(dose): off by \(wrong.intensity! / truth - 1), sigma \(try relative(wrong)), right model \(try relative(right)), chi2 \(wrong.signalReducedChiSquared!)")
+        }
+    }
+
+    /// How often the warning comes, counted. On noisy spectra of the right model (100 each at a tenth, once and 100 times the dose) for at most 1 edge in 100.
+    /// At 100 times the dose only C K has the right model: the C K tail under N K and O K is no power law, N K is off by more than twice its error for it,
+    /// and the warning is due. On planted faults that move O K by more than twice its error, 40 spectra each: a broad bump (measured 38), a peak in the
+    /// background window and a sharp peak at a twentieth of the dose (measured 40 each).
+    @Test func testTheWarningFindsWrongModelsAndLeavesRightOnesAlone() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
+        func pixels(_ runs: Int, dose: Double, height: Double, at centre: Double, width: Double) throws -> EELSModelResult {
+            var rng = SplitMix(state: 11)
+            var counts: [Double] = []
+            for _ in 0 ..< runs {
+                for (c, y) in clean.counts.enumerated() {
+                    let e = 150 + 0.75 * Double(c), bump = 1 + height * exp(-0.5 * pow((e - centre) / width, 2))
+                    counts.append(rng.poisson(dose * y * bump))
+                }
+            }
+            let core = try CoreLossSpectrumImage(nx: runs, ny: 1, channels: axis.size, counts: counts, energyOffsetEV: 150, energyScaleEV: 0.75)
+            return try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, edgeWindows: defaultWindows())
+        }
+        for dose in [0.1, 1, 100] {
+            let r = try pixels(100, dose: dose, height: 0, at: 550, width: 1)
+            let warned = r.pixels.joined().filter { $0.misfitBeyondNoise == true }.count
+            let perEdge = (0 ..< 3).map { g in r.pixels.filter { $0[g].misfitBeyondNoise == true }.count }
+            print("EELS right model, dose \(dose): \(perEdge) of 100 C, N, O; \(warned) of 300 edges warned about, largest \(r.pixels.joined().map { $0.signalReducedChiSquared! }.max()!)")
+            #expect(perEdge[0] <= 1, "dose \(dose): \(perEdge)")
+            if dose < 100 { #expect(warned <= 3, "dose \(dose): \(perEdge)") } else {
+                func mean(_ f: (EdgeIntensityPixel) -> Double, _ g: Int) -> Double { r.pixels.map { f($0[g]) }.reduce(0, +) / 100 }
+                let off = 3 * mean({ $0.intensity! }, 1) / mean({ $0.intensity! }, 0) - 1, sigma = mean({ $0.intensityStd! }, 1) / mean({ $0.intensity! }, 1)
+                print("EELS N K on the C K tail, dose \(dose): off by \(off), sigma \(sigma)")
+                #expect(abs(off) > 2 * sigma && perEdge[1] >= 90, "\(off) \(sigma) \(perEdge)")
+            }
+        }
+        for (name, dose, height, centre, width) in [("broad bump", 1.0, 0.2, 560.0, 25.0), ("peak under the background", 10, 0.3, 515, 3), ("sharp peak, few counts", 0.05, 1, 550, 3)] {
+            let r = try pixels(40, dose: dose, height: height, at: centre, width: width), right = try pixels(40, dose: dose, height: 0, at: 550, width: 1)
+            let warned = (0 ..< 40).filter { p in r.fitWarnings(pixel: p).contains { $0.hasPrefix("O K1") } }.count
+            func mean(_ r: EELSModelResult, _ f: (EdgeIntensityPixel) -> Double) -> Double { r.pixels.map { f($0[2]) }.reduce(0, +) / 40 }
+            let off = mean(r) { $0.intensity! } / mean(right) { $0.intensity! } - 1, sigma = mean(r) { $0.intensityStd! } / mean(right) { $0.intensity! }
+            print("EELS \(name): off by \(off), sigma \(sigma), warned \(warned) of 40, chi2 \(mean(r) { $0.signalReducedChiSquared! }) and \(mean(r) { $0.backgroundReducedChiSquared! })")
+            #expect(abs(off) > 2 * sigma, "\(name): the premise")
+            #expect(warned >= (name == "broad bump" ? 34 : 39), "\(name): \(warned)")
         }
     }
 

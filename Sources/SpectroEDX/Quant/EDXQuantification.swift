@@ -73,7 +73,7 @@ public nonisolated struct EDXQuantificationSetup: Sendable, Equatable {
     public var singleLine: SingleLineRule
     /// The specimen's density in g/cm^3 (MgO 3.58), for Cliff-Lorimer with a thickness: the mass thickness is then this density times the
     /// thickness, in the absorption correction and in `massThickness`. Nil (default) is exSpy's rule, the weight mean of the element densities,
-    /// which takes O, N, F and Cl as gases and so corrects an oxide about 3 times too little. Zeta and cross section measure their mass
+    /// which takes O, N, F and Cl as gases and so corrects an oxide too little (MgO about 3 times, TiO2 1.5 times). Zeta and cross section measure their mass
     /// thickness and refuse a density.
     ///
     /// The correction is that of a flat film: X-rays leave through its surface. On a particle not much wider than it is thick they also leave

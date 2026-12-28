@@ -242,9 +242,42 @@ struct DemoEDXPoolTests {
         #expect(a.misfitFactor < 1.05 && !right.footerLines.contains { $0.contains("enlarged") })
         #expect(b.misfitFactor > 3 && b.sigma > 3 * a.sigma)
         #expect(wrong.footerLines.contains { $0.contains("enlarged where the fit is bad") && $0.contains("Mg") }, "\(wrong.footerLines)")
-        #expect(wrong.warnings.contains { $0.contains("does not describe the spectrum") && $0.contains("Mg") }, "\(wrong.warnings)")
+        #expect(wrong.warnings.contains { $0.contains("misses the spectrum by more than its noise") && $0.contains("Mg") }, "\(wrong.warnings)")
         let counting = try #require(b.atomicTerms)[.counting], before = try #require(a.atomicTerms)[.counting]
         #expect(counting * b.atomicPercent! > 3 * before * a.atomicPercent!)
+    }
+
+    /// Smaller faults, which the enlarged sigma alone does not cover: an unlisted line of 2000 counts at 2.00 keV or 1000 at 1.10 keV moves Si by about 5
+    /// of its sigmas. The result says so for Si. Without the line it does not.
+    @Test func aModestFaultIsWarnedAbout() throws {
+        let c = Self.named("M_A"), width = 0.035
+        for (peak, area) in [(2.0, 2000.0), (1.10, 1000), (1.10, 0)] {
+            var i = Self.input(c, noiseFree: false); i.method.background = .wholeRangePolynomial6
+            i.counts = i.counts.enumerated().map { ch, y in
+                let e = c.axis.offset + c.axis.scale * Double(ch)
+                return y + UInt64((area * c.axis.scale / (width * 2.5066) * exp(-0.5 * pow((e - peak) / width, 2))).rounded())
+            }
+            let q = try PooledQuantifier.run(i, tables: Self.tables), si = try #require(q.rows.first { $0.element == "Si" })
+            let warned = q.warnings.contains { $0.contains("misses the spectrum by more than its noise") && $0.contains("Si") }
+            Self.say(String(format: "modest fault %.0f at %.2f keV: Si %.0f +- %.0f, factor %.2f, chi2 %.2f, warned %d", area, peak, si.net, si.sigma, si.misfitFactor, q.quality, warned ? 1 : 0))
+            #expect(warned == (area > 0), "\(area) at \(peak): \(q.warnings)")
+        }
+    }
+
+    /// A weak line that the fit holds at 0, or that has another strong neighbour than Al, is warned about too.
+    @Test func aWeakLineAtZeroOrBesideMgIsWarnedAbout() throws {
+        var i = Self.input(Self.named("M_A"), noiseFree: false)
+        func gauss(_ e: Double, _ at: Double, _ area: Double) -> Double {
+            let s = XRayLines.fwhm(resolutionMnKaEV: 130, atEnergy: at)! / 2.3548
+            return area * i.axis.scale * exp(-0.5 * pow((e - at) / s, 2)) / (s * (2 * Double.pi).squareRoot())
+        }
+        for (weak, strong, at, background) in [("Mg", "Al", 1.4865, QuantificationMethod.Background.wholeRangePolynomial6), ("Na", "Mg", 1.2536, .empiricalWithAlEdge)] {
+            i.method.elements = [weak, strong].map { .init(symbol: $0, role: .quantify, isManual: false) }
+            i.method.background = background
+            i.counts = (0 ..< i.axis.size).map { UInt64((20 + gauss(i.axis.energy(ofChannel: $0), at, 1e6)).rounded()) }
+            let q = try PooledQuantifier.run(i, tables: Self.tables)
+            #expect(q.warnings.contains { $0.hasPrefix("\(weak) lies on the low-energy side of \(strong)") }, "\(weak): \(q.warnings)")
+        }
     }
 
     /// The unlisted-line check on the Poisson counts of the Al-rich pools: without sum peaks the Al+Al sum (2.973 keV) is left in
