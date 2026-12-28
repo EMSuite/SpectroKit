@@ -25,6 +25,10 @@
 //  this fixture) and nothing removed or changed (`diff` old new: 0 lines `<`). Every other file is still the first host app's
 //  71929a01 baseline, unchanged.
 //
+//  28 Dec 2026 (errors that grow with a bad fit, a typed density): the four files with a pooled quantification moved on purpose: the sigmas and
+//  their terms, `misfitFactor`, `densityGPerCm3 = nil`, the texts about them and the CSV hashes. No net, ratio or percentage moved. Carried over
+//  line by line, not recorded on a Mac: the old and the new code ran on Linux, and each changed number is the old Mac value times new / old there.
+//
 
 import Testing
 import Foundation
