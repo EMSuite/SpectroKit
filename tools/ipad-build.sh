@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 case "${1:-}" in
   integration)
     sed -i '' -E 's#(EMSuite/FormatoKit"), "[^)]*\)#\1, branch: "integration")#' Package.swift
-    grep -q 'EMSuite/FormatoKit", branch: "integration")' Package.swift
+    grep -q 'EMSuite/FormatoKit", branch: "integration")' Package.swift || { echo "Package.swift has no FormatoKit line of the known form"; exit 1; }
     rm -f Package.resolved ;;   # untracked, written by tools/test.sh for the released FormatoKit
   released) ;;
   *) echo "usage: tools/ipad-build.sh integration|released"; exit 2 ;;

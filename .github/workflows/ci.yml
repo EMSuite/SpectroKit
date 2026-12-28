@@ -1,6 +1,6 @@
 # SpectroKit CI: the gate (tools/test.sh: `swift test -c release --parallel`, failing on any warning), the consumer check, an iPad
-# Simulator build, the dependency floors and the tag check. Every macOS job pins its image and Xcode through DEVELOPER_DIR, never the newest
-# installed one: `test` and `test-floors` on macos-26 (or the org's Mac runner, which has the same path) with Xcode 26.6
+# Simulator build (on GitHub's runner only: a pull request whose `test` runs on an org Mac gets none), the dependency floors and the tag
+# check. Every macOS job pins its image and Xcode through DEVELOPER_DIR, never the newest installed one: `test` and `test-floors` on macos-26 (or the org's Mac runner, which has the same path) with Xcode 26.6
 # (Swift 6.3), and `test-macos15` on macos-15 with Xcode 26.0 (Swift 6.2), the floor Package.swift declares (macOS 15,
 # tools 6.2). No Package.resolved is tracked: `test` gets the newest FormatoKit and ImagoKit in range, `test-floors` the
 # lower bounds. Both are public packages the runner resolves with no token.
@@ -98,7 +98,8 @@ jobs:
       # GitHub's runner has the iOS Simulator platform, an org Mac runner's user does not. Last, because it edits Package.swift.
       - name: Build every library for iPad (Simulator, not run)
         if: ${{ !cancelled() && runner.environment == 'github-hosted' }}
-        run: tools/ipad-build.sh "${{ (github.base_ref || github.ref_name) == 'integration' && 'integration' || 'released' }}"
+        # FormatoKit's newest release for what goes to `main` and for `main`, tags and the Release PR's branch; its branch `integration` for the rest.
+        run: tools/ipad-build.sh "${{ (github.event_name == 'push' || github.base_ref == 'main' || github.ref_name == 'main' || startsWith(github.ref_name, 'release-please--')) && 'released' || 'integration' }}"
 
   ios:
     name: iPad build (after merge, when `test` ran on an org Mac)
