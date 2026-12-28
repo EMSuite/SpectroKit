@@ -261,6 +261,35 @@ struct EdgeWindowsTests {
         }
     }
 
+    /// A wrong model never comes with a small error and no word about it. O K with a peak its cross section does not know (a near-edge structure, a hidden edge):
+    /// the intensity is 40 % off. By counting alone its error would fall to 0.2 % at 100 times the dose; now it stays at 6 %, whatever the dose. That is still
+    /// less than the 40 %, because the misfit is no noise: so the result carries a warning too. The right model has neither.
+    @Test func testAWrongModelHasALargeSigma() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
+        func fit(_ dose: Double, extra: Double) throws -> (pixel: EdgeIntensityPixel, warnings: [String]) {
+            var rng = SplitMix(state: 7)
+            let counts = clean.counts.enumerated().map { c, y -> Double in
+                let e = 150 + 0.75 * Double(c)
+                return rng.poisson(dose * (y + extra * y * exp(-pow((e - 550) / 4, 2))))
+            }
+            let core = try CoreLossSpectrumImage(nx: 1, ny: 1, channels: axis.size, counts: counts, energyOffsetEV: 150, energyScaleEV: 0.75)
+            let r = try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, edgeWindows: defaultWindows())
+            return (r.pixels[0][2], r.fitWarnings(pixel: 0))
+        }
+        for dose in [1.0, 100] {
+            let (right, quiet) = try fit(dose, extra: 0), (wrong, warnings) = try fit(dose, extra: 1)
+            let truth = try #require(try fit(1e4, extra: 0).pixel.intensity) / 1e4 * dose
+            let relative = { (p: EdgeIntensityPixel) throws -> Double in try #require(p.intensityStd) / #require(p.intensity) }
+            #expect(abs(try #require(right.signalReducedChiSquared) - 1) < 0.6, "\(dose): \(right)")
+            #expect(try #require(wrong.signalReducedChiSquared) > 3, "\(dose): \(wrong)")
+            #expect(try relative(wrong) > 0.05)
+            #expect(quiet.isEmpty, "\(quiet)")
+            #expect(warnings.count == 1 && warnings[0].hasPrefix("O K1: the model does not describe the signal window"), "\(warnings)")
+            print("EELS wrong model, dose \(dose): off by \(wrong.intensity! / truth - 1), sigma \(try relative(wrong)), right model \(try relative(right)), chi2 \(wrong.signalReducedChiSquared!)")
+        }
+    }
+
     @Test func testJointFitHasNoIntensityStd() throws {
         let (core, mic, _) = try planted(curved: false)
         let r = try EELSModelFit.fit(coreLoss: core, edges: [.carbonK, .nitrogenK, .oxygenK], microscope: mic)
@@ -268,7 +297,8 @@ struct EdgeWindowsTests {
     }
 
     /// The algebra of `intensityStd` against a numerical propagation: sigma_ref^2 = sum_k (dI/dy_k)^2 max(y_k, 0), the derivative a central
-    /// difference of the refitted intensity over every background and signal channel of the edge (noise-free planted spectrum, strip off).
+    /// difference of the refitted intensity over every background and signal channel of the edge (noise-free planted spectrum, strip off). Each window's
+    /// part times its reduced chi-squared where that is above 1, worked out here from the fitted power law: it is with the exponent held on a bound.
     private func checkStdAgainstPerturbation(options: EELSModelOptions, expectBound: Bool) throws {
         let (clean, mic, _) = try planted(curved: false)
         let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
@@ -279,22 +309,34 @@ struct EdgeWindowsTests {
         }
         let base = try fit(clean.counts)
         #expect(base.exponentAtBound[0] == expectBound)
+        var largestFactor = 1.0
         for g in 0 ..< 3 {
             let w = windows[g]
             var rows = EdgeWindows.rows(w.backgroundEV, offset: 150, scale: 0.75, size: axis.size) .map { $0 }
             rows += EdgeWindows.rows(w.signalEV, offset: 150, scale: 0.75, size: axis.size).map { $0 }
+            let signal = EdgeWindows.rows(w.signalEV, offset: 150, scale: 0.75, size: axis.size)
+            let law = try #require(base.edgeBackgrounds?[0][g])
+            var chi = 0.0
+            for k in rows where !signal.contains(k) {
+                let m = law.a * pow(150 + 0.75 * Double(k), -law.r) * 0.75
+                chi += pow(clean.counts[k] - m, 2) / m
+            }
+            let backgroundFactor = max(1, chi / Double(rows.count - signal.count - (expectBound ? 1 : 2)))
+            let signalFactor = max(1, try #require(base.pixels[0][g].signalReducedChiSquared))
+            largestFactor = max(largestFactor, backgroundFactor)
             var variance = 0.0
             for k in rows {
                 let y = clean.counts[k], delta = 1e-4 * y
                 var up = clean.counts, down = clean.counts
                 up[k] += delta; down[k] -= delta
                 let d = (try #require(fit(up).pixels[0][g].intensity) - #require(fit(down).pixels[0][g].intensity)) / (2 * delta)
-                variance += d * d * max(y, 0)
+                variance += d * d * max(y, 0) * (signal.contains(k) ? signalFactor : backgroundFactor)
             }
             let reported = try #require(base.pixels[0][g].intensityStd)
             #expect(try #require(base.pixels[0][g].intensity) > 0)
             #expect(abs(reported / variance.squareRoot() - 1) <= 1e-3, Comment(rawValue: "edge \(g): reported \(reported) reference \(variance.squareRoot())"))
         }
+        #expect((largestFactor > 1.05) == expectBound, "\(largestFactor)")
     }
 
     @Test func testIntensityStdEqualsTheNumericalPropagation() throws {

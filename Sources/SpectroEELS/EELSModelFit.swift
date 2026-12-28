@@ -44,14 +44,19 @@ public struct EdgeIntensityPixel: Sendable, Equatable, Codable {
     public let arealDensityPerNM2: Double?
     public let unavailable: EELSUnavailable?
     /// The 1 sigma of `intensity`, in the same units, from the per-edge windowed fit's error propagation under Poisson counts: the signal
-    /// window's counting noise plus the background power law's (A, r) covariance (the concept behind Egerton's h factor). Statistical only (no
-    /// model bias), of the unclamped estimator (an intensity clamped at 0 keeps the unclamped estimator's sigma), and it assumes the counts are
+    /// window's counting noise plus the background power law's (A, r) covariance (the concept behind Egerton's h factor), each multiplied by the
+    /// reduced chi-squared of its own window where that is above 1, so the sigma grows when the model does not fit. HyperSpy scales the variance of
+    /// every least-squares fit so (`BaseModel._calculate_parameter_std`); unlike there, a chi-squared below 1 does not shrink it. It is the sigma of the unclamped estimator (an intensity clamped at 0 keeps the unclamped estimator's sigma), and it assumes the counts are
     /// raw detected counts (variance = mean). nil on the joint (non-windowed) fit, wherever `intensity` is nil (failed or masked pixels), and
     /// for every edge after the first when `EELSModelOptions.stripPrecedingEdges` is on (the stripped spectrum is not Poisson and the earlier
     /// edge's error is not carried). On a convolved fit the areal density's sigma is `intensityStd` x 1e10. `validation: "none"`.
     public let intensityStd: Double?
-    init(intensity: Double?, arealDensityPerNM2: Double?, unavailable: EELSUnavailable?, intensityStd: Double? = nil) {
+    /// How well the edge fits on its signal window: Pearson's reduced chi-squared of the counts against background plus edge. About 1 for raw counts and a
+    /// right model; `intensityStd` holds its square root where it is above 1. nil wherever `intensityStd` is, and in results saved before it existed.
+    public let signalReducedChiSquared: Double?
+    init(intensity: Double?, arealDensityPerNM2: Double?, unavailable: EELSUnavailable?, intensityStd: Double? = nil, signalReducedChiSquared: Double? = nil) {
         self.intensity = intensity; self.arealDensityPerNM2 = arealDensityPerNM2; self.unavailable = unavailable; self.intensityStd = intensityStd
+        self.signalReducedChiSquared = signalReducedChiSquared
     }
 }
 
@@ -98,6 +103,20 @@ public struct EELSModelResult: Sendable, Codable {
     public func exponent(pixel: Int, edge: Int) -> Double? {
         guard let eb = edgeBackgrounds, pixel >= 0, pixel < eb.count, edge >= 0, edge < eb[pixel].count else { return nil }
         return eb[pixel][edge]?.r
+    }
+
+    /// One sentence for each edge whose model does not describe its signal window at this pixel: a reduced chi-squared of 9 or more, where the sigma was
+    /// enlarged at least threefold. To be shown with the numbers: the enlarged sigma takes the misfit as random from channel to channel (HyperSpy's rule),
+    /// and a peak or a hidden edge the model lacks is not, so the intensity can be further off than it says. Raw counts only: on deconvolved or scaled data
+    /// a chi-squared says nothing. Empty for the joint fit, which has no sigma.
+    public func fitWarnings(pixel: Int) -> [String] {
+        guard pixel >= 0, pixel < pixels.count else { return [] }
+        return zip(edges, pixels[pixel]).compactMap { edge, value in
+            guard let chi = value.signalReducedChiSquared, chi >= 9 else { return nil }
+            let figure = chi >= 1e5 ? String(format: "%.1e", chi) : String(format: "%.0f", chi)
+            return "\(edge.element) \(edge.subshell): the model does not describe the signal window (\u{03C7}\u{00B2}/dof \(figure)). The \u{03C3} was enlarged for it, "
+                + "but the value itself may be wrong by more. Look for a missing edge, or move the windows"
+        }
     }
 
     /// exSpy's `quantify()` text for one pixel's masters: `Elem.\tIntensity`, element symbols (and `Element_Shell` where one element has several
@@ -411,6 +430,7 @@ public enum EELSModelFit {
         var backgrounds: [PowerLawParameters?] = []
         var intensities: [Double] = []
         var intensityStds: [Double?] = []
+        var signalChi: [Double?] = []
         var rss = 0.0
         var atBound = false
     }
@@ -418,10 +438,11 @@ public enum EELSModelFit {
     /// 1 sigma of a windowed edge intensity I = sum(c d) / sum(c^2), d = y - B, B = A E^-r s the fitted power law, under Poisson counts
     /// (v = max(y, 0)): Var(I) = [sum_signal c^2 v + g^T C g] / (sum c^2)^2, C the sandwich covariance (J^T J)^-1 J^T diag(v) J (J^T J)^-1 of the
     /// unweighted (A, r) fit over the background rows, g = sum_signal c dB/d(A, r). With r on a bound of the exponent range, or J^T J singular,
-    /// r is held fixed (C is the variance of A alone). The error propagation behind Egerton's h factor. validation: "none".
+    /// r is held fixed (C is the variance of A alone). The error propagation behind Egerton's h factor. Each of the two fits' variances is multiplied by
+    /// max(1, its own reduced chi-squared) (`signalChi`, `backgroundChi`). validation: "none".
     private static func intensityStd(
         work: [Double], bgRows: [Range<Int>], logE: [Double], signalRows: Range<Int>, column: [Double], cc: Double, a: Double, r: Double, atBound: Bool,
-        energies: [Double], scale: Double
+        energies: [Double], scale: Double, signalChi: Double, backgroundChi: Double
     ) -> Double {
         var signalNoise = 0.0
         var g0 = 0.0, g1 = 0.0
@@ -454,7 +475,15 @@ public enum EELSModelFit {
         } else if s00 > 0 {
             backgroundVar = g0 * g0 * m00 / (s00 * s00)
         }
-        return max(0, (signalNoise + backgroundVar) / (cc * cc)).squareRoot()
+        return max(0, (signalNoise * max(signalChi, 1) + backgroundVar * max(backgroundChi, 1)) / (cc * cc)).squareRoot()
+    }
+
+    /// Pearson's chi-squared of `counts` against `model` over the degrees of freedom; channels with a model that is not positive are left out, and 1 comes back
+    /// where nothing is left to judge by.
+    private static func reducedChiSquared(counts: [Double], model: [Double], parameters: Int) -> Double {
+        var chi = 0.0, n = 0
+        for (y, m) in zip(counts, model) where m > 0 { chi += (y - m) * (y - m) / m; n += 1 }
+        return n > parameters && chi.isFinite ? chi / Double(n - parameters) : 1
     }
 
     private static func fitWindowed(
@@ -538,9 +567,18 @@ public enum EELSModelFit {
                     guard cc > 0 else { slots.set(p, WindowedPixel(failure: .fitFailed)); return }   // the window lies below the edge's onset
                     let intensity = max(0, cd / cc)
                     out.intensities.append(intensity)
-                    out.intensityStds.append(options.stripPrecedingEdges && g > 0 ? nil : intensityStd(
-                        work: work, bgRows: bgRows[g], logE: bgLogE[g], signalRows: rows, column: column, cc: cc, a: f.a, r: f.r, atBound: f.atBound,
-                        energies: basis.energies, scale: basis.scale))
+                    if options.stripPrecedingEdges && g > 0 {
+                        out.intensityStds.append(nil); out.signalChi.append(nil)
+                    } else {
+                        let power = { (k: Int) in f.a * Libm.pow(basis.energies[k], -f.r) * basis.scale }
+                        let backgroundChi = reducedChiSquared(counts: yb, model: bgRows[g].flatMap { $0.map(power) }, parameters: f.atBound ? 1 : 2)
+                        let signalChi = reducedChiSquared(counts: rows.map { work[$0] }, model: rows.enumerated().map { power($1) + cd / cc * column[$0] },
+                                                          parameters: 1)
+                        out.signalChi.append(signalChi)
+                        out.intensityStds.append(intensityStd(
+                            work: work, bgRows: bgRows[g], logE: bgLogE[g], signalRows: rows, column: column, cc: cc, a: f.a, r: f.r, atBound: f.atBound,
+                            energies: basis.energies, scale: basis.scale, signalChi: signalChi, backgroundChi: backgroundChi))
+                    }
                     for i in 0 ..< rows.count { let e = d[i] - intensity * column[i]; out.rss += e * e }
                     if options.stripPrecedingEdges, g + 1 < m, intensity > 0 {        // strip this edge, tail included, before the next one is fitted
                         let full = basis.column(group: g, pixel: p, rows: 0 ..< n)
@@ -560,7 +598,8 @@ public enum EELSModelFit {
                 continue
             }
             pixels.append((0 ..< m).map { g in
-                EdgeIntensityPixel(intensity: f.intensities[g], arealDensityPerNM2: basis.convolved ? f.intensities[g] * 1e10 : nil, unavailable: nil, intensityStd: f.intensityStds[g])
+                EdgeIntensityPixel(intensity: f.intensities[g], arealDensityPerNM2: basis.convolved ? f.intensities[g] * 1e10 : nil, unavailable: nil, intensityStd: f.intensityStds[g],
+                                   signalReducedChiSquared: f.signalChi[g])
             })
             backgrounds.append(f.backgrounds[0]); perEdge.append(f.backgrounds); atBound.append(f.atBound); rss.append(f.rss)
         }

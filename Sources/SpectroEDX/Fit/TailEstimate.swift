@@ -55,7 +55,11 @@ public nonisolated enum TailEstimate {
         let before = without.squareRoot(), after = best.rss.squareRoot()
         let source = "measured on \(channels.count) channels, residual \(String(format: "%.4g", before)) to \(String(format: "%.4g", after))"
         // A fraction of 0 is "no tail found": the slope is then the grid's edge and means nothing; the source says so.
-        let found = best.f > 0 ? source : "no tail found (fraction 0)"
+        // A slope on the search's upper edge is no tail either but a broad shelf the search could not follow (a real pure-Al standard gave 1.0 keV,
+        // for 0.06 % less residual; SpectroKit#60).
+        let atEdge = best.beta >= 0.999 * searchSlopeKeV.upperBound
+        let found = best.f <= 0 ? "no tail found (fraction 0)"
+            : atEdge ? source + "; the slope is on the edge of the search (\(String(format: "%g", searchSlopeKeV.upperBound)) keV): a broad shelf, not the line's tail" : source
         return (LineTail(fraction: best.f, slopeKeV: best.beta, source: found), after, before)
     }
 }

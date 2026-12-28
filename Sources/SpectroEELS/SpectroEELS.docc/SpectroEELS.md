@@ -47,3 +47,12 @@ Read <doc:Thickness-and-areal-density> for how the two fit together.
 - ``ArealDensityPixel``
 - ``EdgeUnavailable``
 - ``EELSEdgeError``
+
+### Which edges a spectrum shows
+
+- ``EELSEdgeProposer``
+- ``EELSEdgeProposals``
+- ``EELSEdgeProposal``
+- ``EELSHeldOnset``
+- ``EELSEdgeTable``
+- ``EELSEdge``

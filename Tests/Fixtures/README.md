@@ -1,6 +1,6 @@
 # Test fixtures
 
-One row per committed fixture under `Tests/*/Fixtures/` (330 files): its size and what writes it. Written by
+One row per committed fixture under `Tests/*/Fixtures/` (333 files): its size and what writes it. Written by
 `tools/fixtures/inventory.py`; do not edit by hand. Generators run in the Python reference `tools/reference/setup.sh` builds
 (`References/python`), from the repo root, as each script's header says.
 
@@ -52,6 +52,7 @@ A moved fixture is its own commit with the reason and a CHANGELOG line.
 | `SpectroEDXTests/Fixtures/edx-calibration-counts.u32` | 294.9 KB | `tools/edx-planted/make_planted.py` |  |
 | `SpectroEDXTests/Fixtures/edx-calibration.json` | 95.2 KB | `tools/edx-planted/make_planted.py` |  |
 | `SpectroEDXTests/Fixtures/edx-demo-pools.json` | 187.5 KB | `tools/edx-sim/demo_pools.py` |  |
+| `SpectroEDXTests/Fixtures/edx-density-exspy.json` | 12.8 KB | `tools/edx-density/pins.py` |  |
 | `SpectroEDXTests/Fixtures/edx-matrix.json` | 454.7 KB | `tools/edx-matrix/pins.py` |  |
 | `SpectroEDXTests/Fixtures/edx-matrix.u32` | 2.9 MB | `tools/edx-matrix/pins.py` |  |
 | `SpectroEDXTests/Fixtures/edx-pins-intensity.f64` | 210.2 KB | `tools/edx-planted/pins.py` |  |
@@ -130,6 +131,8 @@ A moved fixture is its own commit with the reason and a CHANGELOG line.
 | `SpectroEELSTests/Fixtures/edge-planted.json` | 5.0 KB | `tools/eels-edge/make_planted.py` |  |
 | `SpectroEELSTests/Fixtures/edge-sigma-CK.f64` | 16.3 KB | `tools/eels-edge/pins.py --sigma-only` |  |
 | `SpectroEELSTests/Fixtures/edge-sigma-CK.json` | 1.0 KB | `tools/eels-edge/pins.py --sigma-only` |  |
+| `SpectroEELSTests/Fixtures/eels-edges-near-exspy.json` | 13.1 KB | `tools/eels-proposer/edge_table.py` |  |
+| `SpectroEELSTests/Fixtures/eels-public-spectra.json` | 126.4 KB | `tools/eels-proposer/public_spectra.py` | sums of public spectra (Zenodo, CC BY 4.0; NOTICE) |
 | `SpectroEELSTests/Fixtures/eels16-edge-Al-K1-0.f64` | 6.4 KB | `tools/eels-chain/pins.py` |  |
 | `SpectroEELSTests/Fixtures/eels16-edge-Al-K1-1.f64` | 4.0 KB | `tools/eels-chain/pins.py` |  |
 | `SpectroEELSTests/Fixtures/eels16-edge-Al-L1-0.f64` | 6.4 KB | `tools/eels-chain/pins.py` |  |

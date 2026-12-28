@@ -35,8 +35,11 @@ with eXSpy is not validation.
     Copyright (C) The HyperSpy developers
     Both licensed under the GNU General Public License v3.0 or later
 
-The element table in Sources/SpectroEDX/Quant/QuantElementData.swift
+The element table in Sources/SpectroCore/QuantElementData.swift
 (atomic weights and densities) comes from eXSpy's elements data (GPL-3.0-or-later).
+
+The EELS edge table in Sources/SpectroEELS/EELSEdgeTableData.swift (onset energies, relevance and edge shape) comes from
+eXSpy 0.3.2's elements data (GPL-3.0-or-later), which names the Gatan EELS atlas (https://eels.info/atlas) as its source.
 
 Sources/SpectroEDX/EDSWindowPath.swift (exSpy's window path for one SEM spectrum: lines, windows,
 intensities, the acquisition defaults, Cliff-Lorimer) was merged from Electron Microscopy Studio
@@ -101,7 +104,19 @@ into raw float32:
     Changes: groups of the HDF5 file re-written as raw little-endian float32 with a JSON index;
     no value changed.
 
-The cross section computed from them (Sources/SpectroEELS/EdgeCrossSection.swift)
+Tests/SpectroEELSTests/Fixtures/eels-public-spectra.json holds the summed counts of ten public EELS files, each under the
+Creative Commons Attribution 4.0 International licence. Changes: every file summed over its probe positions and rounded to
+whole counts (tools/eels-proposer/public_spectra.py). They are:
+
+    C. Francis, "Calibrated EM Example Datasets for SpyDE and em_database", Zenodo, https://doi.org/10.5281/zenodo.21632101
+    R. Vasudevan, G. Duscher, "Supplementary Datasets for: 'A processing and analytics system for microscopy data
+    workflows: the Pycroscopy ecosystem of packages'", Zenodo, https://doi.org/10.5281/zenodo.8190744
+    K. D. Burgess, B. A. Cymes, R. M. Stroud, "Hydrogen-bearing vesicles in space weathered lunar calcium-phosphates",
+    Zenodo, https://doi.org/10.5281/zenodo.8403583
+    S. Hettler, "Raw data for On the relationship between oxygen K edge fine structure and cobalt / nickel content in
+    magnetite-based core-shell nanoparticles", Zenodo, https://doi.org/10.5281/zenodo.13913066
+
+The cross section computed from the generalised oscillator strengths (Sources/SpectroEELS/EdgeCrossSection.swift)
 ports eXSpy's EELSCLEdge and GOS integration (commit 7185a4d1, GPL-3.0-or-later),
 SciPy 1.18.1's Simpson rule and interpolating spline (BSD 3-Clause, above), and
 the effective collection angle eXSpy translates from Egerton. It is compared with

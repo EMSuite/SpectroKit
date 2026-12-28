@@ -168,7 +168,7 @@ struct DemoEDXPoolTests {
     /// detector (the absorption-truth pool, 1e4 px) with `TailEstimate`, then typed into `FitPolicy.lineTail`, it takes the noise-free
     /// Mg K-alpha bias next to Al K-alpha (-22 % on L5, -32 % on recipe A, -45 % on the matrix map) to within 5 % on L5 and recipe A,
     /// and to -15 % on the matrix map (which
-    /// pools seven recipes and thicknesses; not explained). Without it the default fit leaves Mg near where it was (the tail is not a
+    /// holds a little Ga: `galliumInTheListTakesTheMatrixMapsBiasOut`). Without it the default fit leaves Mg near where it was (the tail is not a
     /// sum peak): within 1.6 points on every pool but L5, the highest rate, where with the broadened continuum step the sum peaks take
     /// Mg from -24.5 % to -15.6 % (bound 0.10 there, 0.03 elsewhere). Measured with the broadened step: with the calibrated tail Mg
     /// reads +4.2 % (L5), +1.4 % (L6), +0.8 % (L7), +3.1 % (recipe A), -14.5 % (matrix map).
@@ -192,6 +192,59 @@ struct DemoEDXPoolTests {
             #expect(abs(mg) <= bound, "\(name): Mg \(mg)")
             #expect(abs(mgPlain - mgOff) <= (name == "L5" ? 0.10 : 0.03), "\(name): sum peaks moved Mg from \(mgOff) to \(mgPlain)")
         }
+    }
+
+    /// Why the matrix map kept -14.5 % with the calibrated tail (SpectroKit#60): it is no matter of pooling thicknesses. The pool holds 138 counts at 1.10 keV
+    /// more than recipe A's, Ga L-alpha from recipes with Ga in them, and the continuum rises to take them in, away from Mg K-alpha. With Ga in the list (fit
+    /// only) Mg is right to 5 % like every other pool. Refuted if Zn in the list (L-alpha 1.01 keV) did the same: it does not.
+    @Test func galliumInTheListTakesTheMatrixMapsBiasOut() throws {
+        var calibrated = QuantificationPolicy.default
+        calibrated.fit.lineTail = LineTail(fraction: 0.0095, slopeKeV: 0.073, source: "TailEstimate on the absorption-truth pool")
+        let c = Self.named("M_matrix")
+        func mg(_ extra: String?) throws -> Double {
+            var i = Self.input(c, noiseFree: true, policy: calibrated)
+            if let extra { i.method.elements.append(.init(symbol: extra, role: .fitOnly, isManual: false)) }
+            return try Self.net(PooledQuantifier.run(i, tables: Self.tables), "Mg_Ka") / 100 / c.mg - 1
+        }
+        let without = try mg(nil), gallium = try mg("Ga"), zinc = try mg("Zn")
+        #expect(without < -0.12 && zinc < -0.12, "\(without) \(zinc)")
+        #expect(abs(gallium) <= 0.05, "\(gallium)")
+    }
+
+    /// Mg beside Al in the default fit (polynomial background, no tail) reads far too high on these pools, and the counting sigma does not cover it: the
+    /// result says so. An alloy with as much Mg as Al gets no such warning.
+    @Test func aWeakLineBesideAStrongOneIsWarnedAbout() throws {
+        for (name, warned) in [("M_A", true), ("M_matrix", true), ("L6", false)] {
+            let c = Self.named(name)
+            var i = Self.input(c, noiseFree: false); i.method.background = .wholeRangePolynomial6
+            let q = try PooledQuantifier.run(i, tables: Self.tables)
+            let mg = try #require(q.rows.first { $0.element == "Mg" })
+            Self.say(String(format: "%@ polynomial: Mg %.0f of %.0f planted, sigma %.0f, misfit x%.2f", name, mg.net, c.mg, mg.sigma, mg.misfitFactor))
+            #expect(q.warnings.contains { $0.hasPrefix("Mg lies on the low-energy side of Al") } == warned, "\(name): \(q.warnings)")
+        }
+    }
+
+    /// Errors that grow with a bad fit: a strong line the element list lacks (Ga in place of nothing at 1.10 keV, 40 times what the pool holds) moves Mg K-alpha.
+    /// The counting sigma alone would call the wrong value good; the reported one is enlarged, named in the footer, and warned about.
+    @Test func aWrongModelHasALargeSigma() throws {
+        let c = Self.named("M_A"), peak = 1.21, width = 0.035          // an unlisted line on the shoulder of Mg K-alpha
+        func run(_ area: Double) throws -> PooledQuantification {
+            var i = Self.input(c, noiseFree: false)
+            i.counts = i.counts.enumerated().map { ch, y in
+                let e = c.axis.offset + c.axis.scale * Double(ch)
+                return y + UInt64((area * c.axis.scale / (width * 2.5066) * exp(-0.5 * pow((e - peak) / width, 2))).rounded())
+            }
+            return try PooledQuantifier.run(i, tables: Self.tables)
+        }
+        let right = try run(0), wrong = try run(20_000)
+        let a = try #require(right.rows.first { $0.element == "Mg" }), b = try #require(wrong.rows.first { $0.element == "Mg" })
+        Self.say(String(format: "wrong model: Mg %.0f +- %.0f (factor %.1f), right %.0f +- %.0f (factor %.2f)", b.net, b.sigma, b.misfitFactor, a.net, a.sigma, a.misfitFactor))
+        #expect(a.misfitFactor < 1.05 && !right.footerLines.contains { $0.contains("enlarged") })
+        #expect(b.misfitFactor > 3 && b.sigma > 3 * a.sigma)
+        #expect(wrong.footerLines.contains { $0.contains("enlarged where the fit is bad") && $0.contains("Mg") }, "\(wrong.footerLines)")
+        #expect(wrong.warnings.contains { $0.contains("does not describe the spectrum") && $0.contains("Mg") }, "\(wrong.warnings)")
+        let counting = try #require(b.atomicTerms)[.counting], before = try #require(a.atomicTerms)[.counting]
+        #expect(counting * b.atomicPercent! > 3 * before * a.atomicPercent!)
     }
 
     /// The unlisted-line check on the Poisson counts of the Al-rich pools: without sum peaks the Al+Al sum (2.973 keV) is left in
