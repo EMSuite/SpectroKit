@@ -147,8 +147,11 @@ public enum EELSDeconvolution {
 
     // MARK: Fourier-ratio
 
+    /// `memoryLimit`: the most bytes each continued image may take (`EELSSpectrumOps.defaultMemoryLimit`), not the whole calculation, which
+    /// holds up to five images in double precision at once: both losses continued, both tapered, and the result.
     public static func fourierRatio(
         coreLoss: CoreLossSpectrumImage, lowLoss: LowLossSpectrumImage, options: FourierRatioOptions = .init(),
+        memoryLimit: Int = EELSSpectrumOps.defaultMemoryLimit,
         cancelled: @Sendable () -> Bool = SpectroCancellation.task, progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> DeconvolvedSpectrumImage<CoreLossSpectrumImage> {
         guard lowLoss.nx == coreLoss.nx, lowLoss.ny == coreLoss.ny else {
@@ -168,14 +171,16 @@ public enum EELSDeconvolution {
         var overflowed = [Bool](repeating: false, count: pixels)
         let cl: CoreLossSpectrumImage
         if options.extrapolateCoreLoss {
-            let e = try EELSSpectrumOps.powerLawExtrapolationFlaggingNonFinite(coreLoss, windowChannels: 20, extrapolationChannels: 100, cancelled: cancelled)
+            let e = try EELSSpectrumOps.powerLawExtrapolationFlaggingNonFinite(coreLoss, windowChannels: 20, extrapolationChannels: 100,
+                                                                                   memoryLimit: memoryLimit, cancelled: cancelled)
             cl = e.image
             for p in 0 ..< pixels where e.nonFinite[p] { overflowed[p] = true }
         } else { cl = coreLoss }
         let ll: LowLossSpectrumImage
         var firstLowLossOverflowed = false
         if options.extrapolateLowLoss {
-            let e = try EELSSpectrumOps.powerLawExtrapolationFlaggingNonFinite(lowLoss, windowChannels: 100, extrapolationChannels: 100, cancelled: cancelled)
+            let e = try EELSSpectrumOps.powerLawExtrapolationFlaggingNonFinite(lowLoss, windowChannels: 100, extrapolationChannels: 100,
+                                                                                   memoryLimit: memoryLimit, cancelled: cancelled)
             ll = e.image
             for p in 0 ..< pixels where e.nonFinite[p] { overflowed[p] = true }
             firstLowLossOverflowed = e.nonFinite[0]

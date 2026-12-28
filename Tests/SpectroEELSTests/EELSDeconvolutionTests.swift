@@ -54,6 +54,26 @@ struct EELSDeconvolutionTests {
         }
     }
 
+    /// The caller's memory limit reaches both continued images: one byte less than the larger of the two is refused.
+    @Test func testFourierRatioKeepsTheCallersMemoryLimit() throws {
+        let t = try plural()
+        var options = FourierRatioOptions()
+        options.threshold = .fixed(6)
+        let core = t.core.pixelCount * (t.core.channels + 100) * 8, low = t.ll.pixelCount * (t.ll.channels + 100) * 8
+        #expect(core != low)
+        let free = try EELSDeconvolution.fourierRatio(coreLoss: t.core, lowLoss: t.ll, options: options)
+        let held = try EELSDeconvolution.fourierRatio(coreLoss: t.core, lowLoss: t.ll, options: options, memoryLimit: max(core, low))
+        #expect(held.image.counts == free.image.counts)
+        for size in [core, low] {
+            var one = options
+            one.extrapolateCoreLoss = size == core
+            one.extrapolateLowLoss = size == low
+            #expect(throws: EELSMemoryLimitError(neededBytes: size, limitBytes: size - 1)) {
+                try EELSDeconvolution.fourierRatio(coreLoss: t.core, lowLoss: t.ll, options: one, memoryLimit: size - 1)
+            }
+        }
+    }
+
     @Test func testShapeAndOptionRefusals() throws {
         let t = try plural()
         let other = try LowLossSpectrumImage(nx: 2, ny: 2, channels: 100, counts: [Double](repeating: 1, count: 400), energyOffsetEV: -5, energyScaleEV: 0.1)
