@@ -133,7 +133,8 @@ public nonisolated enum EELSAlignment {
     ///
     /// The search window does not follow the peak, as in exSpy, so a peak that the file puts far from 0 eV (at -8 eV, a window of -12 to -4 eV) is
     /// found once and then lost: with `calibrate` the window keeps its energies while the axis moves under it; without, the correlation adds the
-    /// peak's mean centre to them and looks at -20 to -12 eV. The subpixel pass then refines nothing.
+    /// peak's mean centre to them and looks at -20 to -12 eV. The subpixel pass then refines nothing, or, when `crop` has cut the window off the axis,
+    /// the call throws `signalRangeOutsideAxis`.
     ///
     /// Memory (SpectroKit#94): the counts are shifted and cropped in place, at their own precision (a float32 cube is written back as
     /// float32, as NumPy writes into a float32 array), so the alignment holds one cube, not three. The images are taken: a caller that

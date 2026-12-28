@@ -29,7 +29,7 @@ def align(name, masked=(), reference=None, empty_first=False, offset=-5.0, **opt
     s = planted_map(empty_first, offset)
     mask = np.zeros((3, 4), bool)
     mask.flat[list(masked)] = True
-    # exSpy hands `reference_indices` on to align1D as (x, y). The shifts are read off an image that carries its own energy in every channel.
+    # exSpy hands `reference_indices` on to align1D as (x, y). The shifts printed are the sum of those it hands to shift1D.
     if reference is not None:
         options["reference_indices"] = (reference % 4, reference // 4)
     total = np.zeros((3, 4))

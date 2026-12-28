@@ -222,6 +222,11 @@ struct EELSAlignmentTests {
                                                          options: ZeroLossAlignmentOptions(calibrate: calibrate, signalRangeEV: -12 ... -4, crop: false))
         for p in 0..<12 { #expect(isEqual(try #require(result.shiftEV[p]), shifts[p], accuracy: 1e-6), "pixel \(p)") }
         #expect(isEqual(result.aligned.energyOffsetEV, offset, accuracy: 1e-6))
+        // With `crop`, the default, the first pass has cut the window off the axis: refused, as exSpy raises.
+        #expect(throws: EELSAlignmentError.self) {
+            try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false, offset: -13),
+                                                options: ZeroLossAlignmentOptions(calibrate: calibrate, signalRangeEV: -12 ... -4))
+        }
     }
 
     /// The mean centre is NumPy's nanmean (pairwise sum, 8 accumulators from 8 elements): the coarse shift of each pixel is bit-for-bit
