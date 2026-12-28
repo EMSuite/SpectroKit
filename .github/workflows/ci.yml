@@ -149,6 +149,31 @@ jobs:
       - name: Gate (tools/test.sh, release)
         run: tools/test.sh --parallel
 
+  ios:
+    name: iOS build (after merge)
+    # Every library, for the iPadOS app (SpectroKit#157). Not on pull requests, and on GitHub's runner: the Mac is for the gate.
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      # The branch `integration` runs ahead of the releases: FormatoKit's HDF5 readers for iOS (FormatoKit#196) are on its branch of that name.
+      - name: FormatoKit from its integration branch
+        if: github.ref_name == 'integration'
+        run: |
+          sed -i '' -E 's#(EMSuite/FormatoKit"), "[^)]*\)#\1, branch: "integration")#' Package.swift
+          grep -q 'EMSuite/FormatoKit", branch: "integration")' Package.swift
+      - name: Build every library for iOS (Simulator, not run)
+        run: |
+          set -euo pipefail
+          for scheme in SpectroCore SpectroEELS SpectroEDX; do
+            echo "::group::$scheme"
+            xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
+            echo "::endgroup::"
+          done
+
   lint:
     name: Lint (shared SwiftLint and SwiftFormat config)
     runs-on: ubuntu-latest

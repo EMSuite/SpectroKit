@@ -31,7 +31,7 @@ output in the tests. Agreement with exSpy is not the same as being right: see [V
 
 ## Installation
 
-Requirements: macOS 15 (Apple silicon) and Swift 6.2 tools. iOS is not supported (FormatoKit's readers use macOS-only Foundation API). In your `Package.swift`:
+Requirements: macOS 15 (Apple silicon) or iPadOS 18, and Swift 6.2 tools. On iPad it needs a FormatoKit newer than 0.26.1. In your `Package.swift`:
 
 ```swift
 // swift-tools-version: 6.2

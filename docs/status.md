@@ -1,7 +1,8 @@
 # Status: SpectroKit 0.18.1 <!-- x-release-please-version -->
 
 It builds on FormatoKit `"0.12.0"..<"1.0.0"` and ImagoKit `"0.6.1"..<"1.0.0"`, against HyperSpy 2.4.0 and
-exSpy 0.3.2 / 7185a4d1. macOS 15 and later (iOS was dropped from `Package.swift` in 0.13.0; it never built there).
+exSpy 0.3.2 / 7185a4d1. macOS 15 and later. All three libraries build for iPadOS 18 and its Simulator
+(SpectroKit#157) with a FormatoKit newer than 0.26.1; the tests have run on the Mac only.
 
 Live:
 - **EDX**: the line table, element identification (the published identification loop, `ElementProposer`, which refines the energy

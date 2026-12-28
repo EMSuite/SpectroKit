@@ -10,11 +10,14 @@
 //
 // The file readers are FormatoKit's (a Swift port of RosettaSciIO), on a minor range so a consumer's `swift build` resolves it alone;
 // FormatoKit ships libhdf5 as binary xcframeworks, so nothing here asks a consumer to supply one.
+//
+// iOS (SpectroKit#157): every library builds for it, on a FormatoKit whose HDF5 readers do (FormatoKit#196). No release has them yet:
+// 0.26.1 builds for macOS only from here. The first release after it becomes the lower bound below.
 import PackageDescription
 
 let package = Package(
     name: "SpectroKit",
-    platforms: [.macOS(.v15)],
+    platforms: [.macOS(.v15), .iOS(.v18)],
     products: [
         .library(name: "SpectroCore", targets: ["SpectroCore"]),
         .library(name: "SpectroEELS", targets: ["SpectroEELS"]),
