@@ -99,7 +99,11 @@ public nonisolated struct EDXQuantificationPixel: Sendable, Equatable {
 }
 
 /// A spectrum image, rows x columns, row-major. NaN where `failures[i] != nil`; 0 where `navigationMask[i]`.
-public nonisolated struct EDXQuantificationMaps: Sendable, Equatable {
+///
+/// `Codable`, to keep finished maps with their file; reading refuses maps that do not fit `rows` x `columns`. JSON has no NaN: a failed pixel
+/// needs a coder that writes such numbers as text (`nonConformingFloatEncodingStrategy`). Files hold this, so the names of the stored properties
+/// stay as they are, and a property added later is read as optional; the app's file carries the version number.
+public nonisolated struct EDXQuantificationMaps: Sendable, Equatable, Codable {
     public var elements: [String]
     public var rows: Int
     public var columns: Int
@@ -111,6 +115,24 @@ public nonisolated struct EDXQuantificationMaps: Sendable, Equatable {
     public var iterations: [Int]
     public var failures: [String?]
     public var validation: String
+}
+
+extension EDXQuantificationMaps {
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            elements: c.decode([String].self, forKey: .elements), rows: c.decode(Int.self, forKey: .rows), columns: c.decode(Int.self, forKey: .columns),
+            weightPercent: c.decode([[Double]].self, forKey: .weightPercent), atomicPercent: c.decode([[Double]].self, forKey: .atomicPercent),
+            massThickness: c.decodeIfPresent([Double].self, forKey: .massThickness), atoms: c.decodeIfPresent([[Double]].self, forKey: .atoms),
+            iterations: c.decode([Int].self, forKey: .iterations), failures: c.decode([String?].self, forKey: .failures),
+            validation: c.decode(String.self, forKey: .validation))
+        let (count, overflow) = rows.multipliedReportingOverflow(by: columns)
+        let perElement = [weightPercent, atomicPercent] + (atoms.map { [$0] } ?? [])
+        guard !elements.isEmpty, rows > 0, columns > 0, !overflow, iterations.count == count, failures.count == count, massThickness.map({ $0.count == count }) ?? true,
+              perElement.allSatisfy({ $0.count == elements.count && $0.allSatisfy { $0.count == count } }) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "The stored maps do not fit their image."))
+        }
+    }
 }
 
 public nonisolated enum EDXQuantification {

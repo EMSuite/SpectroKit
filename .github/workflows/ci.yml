@@ -78,7 +78,8 @@ jobs:
     # The org's Mac runners while MACEM_MAC_RUNNER is set (never for a fork PR): either one while MACEM_KIT_RUNNER is set
     # too (EMSuite tools/ci-runner/README.md), else the first; else GitHub's macos-26.
     # A run started by hand, and a pull request labelled `github-runner`, take GitHub's runner (the Mac off).
-    runs-on: ${{ github.event_name != 'workflow_dispatch' && !github.event.pull_request.head.repo.fork && !contains(github.event.pull_request.labels.*.name, 'github-runner') && needs.changes.outputs.github != 'true' && vars.MACEM_MAC_RUNNER && (vars.MACEM_KIT_RUNNER && fromJSON(vars.MACEM_KIT_RUNNER) || fromJSON(vars.MACEM_MAC_RUNNER)) || 'macos-26' }}
+    # Dependabot's pull requests stay off the Mac: they run an action nobody here has read yet (EMSuite#203).
+    runs-on: ${{ github.event_name != 'workflow_dispatch' && !github.event.pull_request.head.repo.fork && github.event.pull_request.user.login != 'dependabot[bot]' && !contains(github.event.pull_request.labels.*.name, 'github-runner') && needs.changes.outputs.github != 'true' && vars.MACEM_MAC_RUNNER && (vars.MACEM_KIT_RUNNER && fromJSON(vars.MACEM_KIT_RUNNER) || fromJSON(vars.MACEM_MAC_RUNNER)) || 'macos-26' }}
     timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -99,7 +100,9 @@ jobs:
   test-floors:
     # The org's Mac runners while MACEM_MAC_RUNNER is set (never for a fork PR): either one while MACEM_KIT_RUNNER is set
     # too (EMSuite tools/ci-runner/README.md), else the first; else GitHub's macos-26.
-    runs-on: ${{ !github.event.pull_request.head.repo.fork && vars.MACEM_MAC_RUNNER && (vars.MACEM_KIT_RUNNER && fromJSON(vars.MACEM_KIT_RUNNER) || fromJSON(vars.MACEM_MAC_RUNNER)) || 'macos-26' }}
+    # A run started by hand, and a pull request labelled `github-runner`, take GitHub's runner (the Mac off).
+    # Dependabot's pull requests stay off the Mac: they run an action nobody here has read yet (EMSuite#203).
+    runs-on: ${{ github.event_name != 'workflow_dispatch' && !contains(github.event.pull_request.labels.*.name, 'github-runner') && !github.event.pull_request.head.repo.fork && github.event.pull_request.user.login != 'dependabot[bot]' && vars.MACEM_MAC_RUNNER && (vars.MACEM_KIT_RUNNER && fromJSON(vars.MACEM_KIT_RUNNER) || fromJSON(vars.MACEM_MAC_RUNNER)) || 'macos-26' }}
     timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
@@ -145,6 +148,32 @@ jobs:
           swift --version | grep -E "Swift version 6\.([2-9]|[1-9][0-9])" || { echo "Swift 6.2 or newer needed"; exit 1; }
       - name: Gate (tools/test.sh, release)
         run: tools/test.sh --parallel
+
+  ios:
+    name: iOS build (after merge)
+    # Every library, for the iPadOS app (SpectroKit#157). Not on pull requests, and on GitHub's runner: the Mac is for the gate.
+    if: github.event_name != 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      # No FormatoKit release builds for iOS here yet (up to 0.26.1). Its HDF5 readers for iOS come to its branch `integration` with FormatoKit#196;
+      # until then, and on any other branch until that release, this job fails.
+      - name: FormatoKit from its integration branch
+        if: github.ref_name == 'integration'
+        run: |
+          sed -i '' -E 's#(EMSuite/FormatoKit"), "[^)]*\)#\1, branch: "integration")#' Package.swift
+          grep -q 'EMSuite/FormatoKit", branch: "integration")' Package.swift
+      - name: Build every library for iOS (Simulator, not run)
+        run: |
+          set -euo pipefail
+          for scheme in SpectroCore SpectroEELS SpectroEDX; do
+            echo "::group::$scheme"
+            xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
+            echo "::endgroup::"
+          done
 
   lint:
     name: Lint (shared SwiftLint and SwiftFormat config)

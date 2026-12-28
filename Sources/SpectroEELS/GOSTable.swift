@@ -15,7 +15,7 @@
 import Foundation
 
 /// A core-loss edge SpectroKit can quantify: an element's subshell with its onset energy and its tabulated GOS.
-public nonisolated struct CoreLossEdge: Sendable, Equatable, CustomStringConvertible {
+public nonisolated struct CoreLossEdge: Sendable, Equatable, Codable, CustomStringConvertible {
     /// Element symbol, e.g. "C".
     public let element: String
     /// GOSH subshell name: "K1", "L1", "L2", "L3", or "L2,3" (Al: exSpy's binding-energy table names one combined edge).
