@@ -59,8 +59,8 @@ struct EELSTrapRefusalTests {
         #expect(try extended(512).counts == EELSSpectrumOps.powerLawExtrapolation(img, windowChannels: 10, extrapolationChannels: 24).image.counts)
         let refused = EELSMemoryLimitError(neededBytes: 512, limitBytes: 511)
         #expect(throws: refused) { try extended(511) }
-        #expect(EELSMemoryLimitError(neededBytes: 5 << 30, limitBytes: 3 << 29).errorDescription
-            == "Continuing the spectra past their last channel needs 5.0 GB of memory, and 1.5 GB may be used for it. Work on a part of the map, or bin it.")
+        #expect(EELSMemoryLimitError(neededBytes: (3 << 29) + 8, limitBytes: 3 << 29).errorDescription
+            == "Continuing the spectra past their last channel needs 1.6 GB of memory, and 1.5 GB may be used for it. Crop or bin the spectrum image before opening it.")
     }
 
     @Test func aTaperOffsetPastIntIsRefused() throws {
