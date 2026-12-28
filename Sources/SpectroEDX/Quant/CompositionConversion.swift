@@ -9,6 +9,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated enum CompositionConversion {
     package static func weightToAtomic(_ weight: [Double], elements: [String]) throws -> [Double] {

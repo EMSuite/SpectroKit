@@ -24,6 +24,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 /// Mean transmission of an X-ray through a film, as seen by the detector system.
 package nonisolated protocol AbsorptionGeometry: Sendable {

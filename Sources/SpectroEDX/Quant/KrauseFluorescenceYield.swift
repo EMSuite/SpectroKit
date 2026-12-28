@@ -14,6 +14,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated struct KrauseFluorescenceYield: FluorescenceYield {
     package let sourceName = "Krause 1979 (NIST EPQ Krause1979.csv)"

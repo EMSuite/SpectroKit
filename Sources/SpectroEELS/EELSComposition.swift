@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 /// One pixel's composition, in the order of the `symbols` it was asked for. A pixel with no answer has empty arrays and a reason.
 public struct EELSCompositionPixel: Sendable, Equatable {
@@ -21,24 +22,42 @@ public struct EELSCompositionPixel: Sendable, Equatable {
     }
 }
 
+/// Why a composition was refused for a reason other than the fit (`EELSModelError` holds those). A type of its own, so a consumer's exhaustive
+/// switch over `EELSModelError` stays complete.
+public nonisolated enum EELSCompositionError: LocalizedError, Equatable, Sendable {
+    /// The element has a fitted edge, but the kit has no atomic mass for it, so there is no wt%.
+    case noAtomicMass(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .noAtomicMass(let s): "No atomic mass is known for \(s), so at% and wt% cannot be given."
+        }
+    }
+}
+
 public enum EELSQuantification {
-    /// Standard atomic weights (g/mol) of the elements with a bundled cross section, as the kit's EDX tables use.
-    public static let atomicMasses: [String: Double] = [
-        "C": 12.0107, "N": 14.0067, "O": 15.9994, "Mg": 24.305, "Al": 26.9815386, "Si": 28.0855, "Fe": 55.845, "Cu": 63.546,
-    ]
+    /// Atomic weights (g/mol) of Z = 1...95, exSpy's table, the one the EDS quantification uses: every element with a bundled edge is in it.
+    public static let atomicMasses: [String: Double] = QuantElementData.bySymbol.mapValues(\.atomicWeight)
+
+    /// Per symbol, the position of its first edge in `edges` and its atomic mass. Throws `symbolNotFitted` for a symbol with no edge there (or listed
+    /// twice) and `EELSCompositionError.noAtomicMass` for a fitted one without a mass.
+    static func columns(_ symbols: [String], edges: [CoreLossEdge], masses table: [String: Double] = atomicMasses) throws -> (columns: [Int], masses: [Double]) {
+        if let dup = symbols.enumerated().first(where: { i, s in symbols[..<i].contains(s) })?.element { throw EELSModelError.symbolNotFitted(dup + " (listed twice)") }
+        var columns: [Int] = [], masses: [Double] = []
+        for s in symbols {
+            guard let g = edges.firstIndex(where: { $0.element == s }) else { throw EELSModelError.symbolNotFitted(s) }
+            guard let m = table[s] else { throw EELSCompositionError.noAtomicMass(s) }
+            columns.append(g); masses.append(m)
+        }
+        return (columns, masses)
+    }
 
     /// at% and wt% of `symbols` at every pixel of `result` (a one-pixel result from a summed region works the same). An element with several
     /// independent edges (K and L) uses the first in fit order. A pixel is unavailable when an edge failed (its reason is kept), the amounts do
     /// not sum to a positive number (`noComposition`), or an amount is negative. Throws `symbolNotFitted` for a symbol with no edge in the model.
     /// There is no uncertainty on the percentages (open item).
     public static func composition(_ result: EELSModelResult, symbols: [String]) throws -> [EELSCompositionPixel] {
-        var columns: [Int] = []
-        if let dup = symbols.enumerated().first(where: { i, s in symbols[..<i].contains(s) })?.element { throw EELSModelError.symbolNotFitted(dup + " (listed twice)") }
-        for s in symbols {
-            guard let g = result.edges.firstIndex(where: { $0.element == s }), atomicMasses[s] != nil else { throw EELSModelError.symbolNotFitted(s) }
-            columns.append(g)
-        }
-        let masses = symbols.map { atomicMasses[$0]! }
+        let (columns, masses) = try Self.columns(symbols, edges: result.edges)
         return result.pixels.map { pixel in
             var amounts: [Double] = []
             for g in columns {

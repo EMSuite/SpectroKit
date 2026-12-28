@@ -11,6 +11,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated struct EPQLineWeights: Sendable {
     private let names: [String]

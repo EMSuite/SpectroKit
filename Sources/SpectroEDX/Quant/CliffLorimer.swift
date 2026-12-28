@@ -19,6 +19,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated enum CliffLorimer {
     /// eXSpy's threshold on the denominator intensity (`min_intensity`, line 61).

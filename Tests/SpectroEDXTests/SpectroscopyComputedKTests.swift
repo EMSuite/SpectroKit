@@ -1,4 +1,5 @@
 import Foundation
+import SpectroCore
 import Testing
 import SpectroTestSupport
 import SpectroEDX

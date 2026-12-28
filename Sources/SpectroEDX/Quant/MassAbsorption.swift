@@ -19,6 +19,7 @@
 //
 
 import Foundation
+import SpectroCore
 
 package nonisolated struct MassAbsorptionTable: Sendable {
     private struct Curve: Sendable {
