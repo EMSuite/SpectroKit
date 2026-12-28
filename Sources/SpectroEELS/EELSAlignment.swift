@@ -36,7 +36,8 @@ public nonisolated struct ZeroLossAlignmentOptions: Sendable, Equatable {
     /// HyperSpy `number_of_interpolation_points` (the upsampling factor is this plus one).
     public var interpolationPoints: Int = 5
     /// The pixel (row by row) the subpixel pass compares every other with, HyperSpy `reference_indices`. Name one with a clear zero-loss peak
-    /// when the first has none: the correlation with an empty or a noise spectrum moves the whole map. nil: the first pixel the mask leaves.
+    /// when the first has none: the correlation with an empty or a noise spectrum moves the whole map. A named pixel is used as it is, even when
+    /// it is empty or masked, as in exSpy. nil: the first pixel the mask leaves.
     public var referencePixel: Int?
 
     public init(calibrate: Bool = true, subpixel: Bool = true, signalRangeEV: ClosedRange<Double>? = nil, crop: Bool = true,
@@ -130,8 +131,9 @@ public nonisolated enum EELSAlignment {
     /// exSpy `align_zero_loss_peak(calibrate, also_align, subpixel, mask, signal_range, crop, number_of_interpolation_points)`. The subpixel pass
     /// compares every pixel with `referencePixel`, by default the first one that is not masked (exSpy: (0, 0), masked or not).
     ///
-    /// The search window is used three times with the same energies, before and after the axis moves, as in exSpy: with `calibrate`, one that
-    /// holds the zero-loss peak only where the file first puts it (a peak at -8 eV, a window of -12 to -4 eV) has lost it after the first pass.
+    /// The search window does not follow the peak, as in exSpy, so a peak that the file puts far from 0 eV (at -8 eV, a window of -12 to -4 eV) is
+    /// found once and then lost: with `calibrate` the window keeps its energies while the axis moves under it; without, the correlation adds the
+    /// peak's mean centre to them and looks at -20 to -12 eV. The subpixel pass then refines nothing.
     ///
     /// Memory (SpectroKit#94): the counts are shifted and cropped in place, at their own precision (a float32 cube is written back as
     /// float32, as NumPy writes into a float32 array), so the alignment holds one cube, not three. The images are taken: a caller that

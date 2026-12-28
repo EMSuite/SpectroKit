@@ -11,6 +11,7 @@ References/python/bin/python -I -B tools/eels-chain/pins.py                     
 The script asserts the two versions. Output: `Tests/SpectroEELSTests/Fixtures/eels16-pins.json` (the layout is the script's
 docstring) and 58 `eels16-*.f64` arrays (float64 little-endian, C order, NaN kept; shape and sha256 under `files` in the JSON), 2.8 MB.
 A second run is byte-identical (sha256 over all files checked). HyperSpy ran without numba (non-accelerated paths).
+`reference_pixel.py` (same environment) prints the numbers that `EELSAlignmentTests` holds for the reference pixel and the signal range.
 The pins use exSpy 0.3.2 from PyPI, not the `7185a4d1` checkout the older EELS pins use; the design note names 0.3.2.
 
 ## Inputs (all synthetic, deterministic, images are 3 x 4 pixels, pixel p = row * 4 + col)

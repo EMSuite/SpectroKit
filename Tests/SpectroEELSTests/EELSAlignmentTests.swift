@@ -151,7 +151,7 @@ struct EELSAlignmentTests {
     }
 
     /// The 4 x 3 map of the reference tests, 40 channels of 0.5 eV: a zero-loss peak on channel 10 plus `planted` (channels), and nothing at all in
-    /// pixel 0 when `emptyFirst`. The numbers below are exSpy 0.3.2's own (HyperSpy 2.4.0) on it with `crop=False`.
+    /// pixel 0 when `emptyFirst`. The numbers below are exSpy 0.3.2's own (HyperSpy 2.4.0) on it, from tools/eels-chain/reference_pixel.py.
     private func plantedMap(emptyFirst: Bool, offset: Double = -5) throws -> LowLossSpectrumImage {
         let planted = [0, 0, 0.5, 1, 0, 0.25, -0.5, 2, 0, 1.5, -1, 0]
         var counts = [Double]()
@@ -192,14 +192,36 @@ struct EELSAlignmentTests {
         }
     }
 
-    /// As exSpy, the signal range keeps its energies after the axis has moved: the peak stored at -8 eV is at 0 after the first calibration, so the
-    /// window of -12 to -4 eV holds two channels of background then. The subpixel pass refines nothing and the offset ends 4.5 eV off.
-    @Test func testTheSignalRangeIsNotMovedWithTheAxis() throws {
+    /// With `crop`, the default, the reference is read from the map the first pass has already cropped.
+    @Test func testTheReferencePixelIsReadFromTheCroppedMap() throws {
+        let shifts = [0.166667, 0.166667, 0, -0.333333, 0.166667, 0.083333, 0.5, -0.833333, 0.166667, -0.5, 0.666667, 0.166667]
+        let result = try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false), options: ZeroLossAlignmentOptions(referencePixel: 5))
+        for p in 0..<12 { #expect(isEqual(try #require(result.shiftEV[p]), shifts[p], accuracy: 1e-6), "pixel \(p)") }
+        #expect(isEqual(result.aligned.energyOffsetEV, -3.5, accuracy: 1e-6))
+        #expect(result.aligned.channels == 34)
+    }
+
+    /// A pixel the caller names is the reference even when the mask leaves it out, as in exSpy.
+    @Test func testANamedReferenceMayBeMasked() throws {
+        let shifts: [Double?] = [1, 1, nil, 0.5, 1, 0.833333, 1.25, nil, 1, 0.25, 1.5, 1]
+        let result = try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false), mask: (0..<12).map { $0 == 2 || $0 == 7 },
+                                                         options: ZeroLossAlignmentOptions(crop: false, referencePixel: 7))
+        for p in 0..<12 {
+            guard let shift = shifts[p] else { #expect(result.shiftEV[p] == nil, "pixel \(p)"); continue }
+            #expect(isEqual(try #require(result.shiftEV[p]), shift, accuracy: 1e-6), "pixel \(p)")
+        }
+        #expect(isEqual(result.aligned.energyOffsetEV, -6, accuracy: 1e-6))
+    }
+
+    /// As exSpy, the signal range does not follow the peak, here stored at -8 eV with a window of -12 to -4 eV. Calibrated, the peak is at 0 after
+    /// the first pass and the window holds background: the offset ends 4.5 eV off. Not calibrated, the correlation looks at -20 to -12 eV.
+    /// Either way the subpixel pass refines nothing: the shifts are those of the first pass.
+    @Test(arguments: [(true, -0.5), (false, -13)]) func testTheSignalRangeDoesNotFollowThePeak(calibrate: Bool, offset: Double) throws {
         let shifts = [0.083333, 0.083333, 0.083333, -0.416667, 0.083333, 0.083333, 0.583333, -0.916667, 0.083333, -0.416667, 0.583333, 0.083333]
         let result = try EELSAlignment.alignZeroLossPeak(try plantedMap(emptyFirst: false, offset: -13),
-                                                         options: ZeroLossAlignmentOptions(signalRangeEV: -12 ... -4, crop: false))
+                                                         options: ZeroLossAlignmentOptions(calibrate: calibrate, signalRangeEV: -12 ... -4, crop: false))
         for p in 0..<12 { #expect(isEqual(try #require(result.shiftEV[p]), shifts[p], accuracy: 1e-6), "pixel \(p)") }
-        #expect(isEqual(result.aligned.energyOffsetEV, -0.5, accuracy: 1e-6))
+        #expect(isEqual(result.aligned.energyOffsetEV, offset, accuracy: 1e-6))
     }
 
     /// The mean centre is NumPy's nanmean (pairwise sum, 8 accumulators from 8 elements): the coarse shift of each pixel is bit-for-bit
