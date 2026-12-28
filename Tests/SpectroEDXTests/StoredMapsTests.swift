@@ -61,6 +61,7 @@ struct StoredMapsTests {
         edits["both negative"] = { $0.rows = -1; $0.columns = -3 }
         edits["overflow"] = { $0.rows = .max }
         edits["elements"] = { $0.elements = ["Al"] }
+        edits["no elements"] = { $0.elements = []; $0.weightPercent = []; $0.atomicPercent = []; $0.atoms = [] }
         edits["weight"] = { $0.weightPercent[1] = [] }
         edits["atomic"] = { $0.atomicPercent.removeLast() }
         edits["mass"] = { $0.massThickness = [1] }
@@ -73,5 +74,20 @@ struct StoredMapsTests {
             let data = try Self.encoder.encode(maps)
             #expect(throws: DecodingError.self, Comment(rawValue: name)) { try Self.decoder.decode(EDXQuantificationMaps.self, from: data) }
         }
+    }
+
+    /// Files hold these names. A change here loses people's maps: a property added later is optional and joins no existing literal.
+    /// Mutation: a stored property renamed.
+    @Test func mapsKeepTheirFormInAFile() throws {
+        let json = Data("""
+        {"elements": ["Al", "Zn"], "rows": 1, "columns": 2, "weightPercent": [[25, "nan"], [75, "nan"]], "atomicPercent": [[40, "nan"], [60, "nan"]],
+         "massThickness": [2.5, "nan"], "atoms": [[16, "nan"], [20, "nan"]], "iterations": [3, 0], "failures": [null, "No counts."], "validation": "none"}
+        """.utf8)
+        let maps = try Self.decoder.decode(EDXQuantificationMaps.self, from: json)
+        #expect(maps.elements == ["Al", "Zn"] && maps.weightPercent[1][0] == 75 && maps.atomicPercent[0][0] == 40 && maps.massThickness?[0] == 2.5)
+        #expect(maps.atoms?[1][0] == 20 && maps.iterations == [3, 0] && maps.failures == [nil, "No counts."] && maps.weightPercent[0][1].isNaN)
+        let was = try #require(try JSONSerialization.jsonObject(with: json) as? NSDictionary)
+        let written = try #require(try JSONSerialization.jsonObject(with: Self.encoder.encode(maps)) as? NSDictionary)
+        #expect(written == was)
     }
 }

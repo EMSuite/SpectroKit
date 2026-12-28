@@ -59,6 +59,9 @@ public struct EdgeIntensityPixel: Sendable, Equatable, Codable {
 ///
 /// `Codable`, to keep a finished fit with its file. The cross sections and the low loss it was made with are not stored, so a result read back
 /// has every value and no curve: `modelCurve(pixel:)` is nil there. Reading refuses a result whose lists do not fit its image.
+///
+/// Files hold this, so the names of the stored properties, of `EELSUnavailable`'s cases and of the types inside stay as they are, and a property
+/// added later is read as optional. There is no version number here: the app's file carries one.
 public struct EELSModelResult: Sendable, Codable {
     public let nx: Int
     public let ny: Int
@@ -168,9 +171,11 @@ extension EELSModelResult {
             edgeBackgrounds: c.decodeIfPresent([[PowerLawParameters?]].self, forKey: .edgeBackgrounds),
             strippedPrecedingEdges: c.decode(Bool.self, forKey: .strippedPrecedingEdges))
         let count = pixels.count, m = edges.count
-        guard holdsImage(nx: nx, ny: ny, count: count), shells.count == m, backgrounds.count == count, exponentAtBound.count == count,
-              residualSumOfSquares.count == count, pixels.allSatisfy({ $0.count == m }), edgeWindows.map({ $0.count == m }) ?? true,
-              fitRangeEV.map({ $0.count == m }) ?? true,
+        // Every pixel has each edge, with an amount or the reason there is none.
+        guard holdsImage(nx: nx, ny: ny, count: count), holdEdges(edges, shells: shells), backgrounds.count == count, exponentAtBound.count == count,
+              residualSumOfSquares.count == count,
+              pixels.allSatisfy({ $0.count == m && $0.allSatisfy { ($0.intensity == nil) == ($0.unavailable != nil) } }),
+              edgeWindows.map({ $0.count == m }) ?? true, fitRangeEV.map({ $0.count == m }) ?? true,
               edgeBackgrounds.map({ $0.count == count && $0.allSatisfy { $0.count == m } }) ?? true else { throw doesNotFit(decoder) }
     }
 }
@@ -179,6 +184,11 @@ extension EELSModelResult {
 func holdsImage(nx: Int, ny: Int, count: Int) -> Bool {
     let (pixels, overflow) = nx.multipliedReportingOverflow(by: ny)
     return nx > 0 && ny > 0 && !overflow && pixels == count
+}
+
+/// Whether a fit has edges, each with its shells.
+func holdEdges(_ edges: [CoreLossEdge], shells: [[CoreLossEdge]]) -> Bool {
+    !edges.isEmpty && shells.count == edges.count && shells.allSatisfy { !$0.isEmpty }
 }
 
 /// A stored fit whose lists do not fit its image.

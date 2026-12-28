@@ -159,7 +159,8 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
-      # The branch `integration` runs ahead of the releases: FormatoKit's HDF5 readers for iOS (FormatoKit#196) are on its branch of that name.
+      # No FormatoKit release builds for iOS here yet (up to 0.26.1). Its HDF5 readers for iOS come to its branch `integration` with FormatoKit#196;
+      # until then, and on any other branch until that release, this job fails.
       - name: FormatoKit from its integration branch
         if: github.ref_name == 'integration'
         run: |

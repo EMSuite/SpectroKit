@@ -1,8 +1,8 @@
 # Status: SpectroKit 0.18.1 <!-- x-release-please-version -->
 
 It builds on FormatoKit `"0.12.0"..<"1.0.0"` and ImagoKit `"0.6.1"..<"1.0.0"`, against HyperSpy 2.4.0 and
-exSpy 0.3.2 / 7185a4d1. macOS 15 and later. All three libraries build for iPadOS 18 and its Simulator
-(SpectroKit#157) with a FormatoKit newer than 0.26.1; the tests have run on the Mac only.
+exSpy 0.3.2 / 7185a4d1. macOS 15 and later. All three libraries build for the iPadOS 18 Simulator
+(SpectroKit#157) with FormatoKit's HDF5 readers for iOS (FormatoKit#196), which no release has yet; the tests have run on the Mac only.
 
 Live:
 - **EDX**: the line table, element identification (the published identification loop, `ElementProposer`, which refines the energy
@@ -19,6 +19,8 @@ Live:
 - **EELS**: t/lambda thickness, zero-loss alignment, power-law extrapolation, Fourier-log, Fourier-ratio and Richardson-Lucy
   deconvolution, the edge model fit (joint, or per-edge windows with a 1σ per edge intensity) on 383 bundled K, L and M edges, the MLLS
   fit, composition in at% and wt%, region sums.
+- **Results kept with a file**: `EELSModelResult`, `EELSMLLSResult` and `EDXQuantificationMaps` are `Codable`; reading refuses what does not fit
+  its image, and the names in the stored form stay as they are (SpectroKit#164).
 - **SpectroCore**: line-profile pooling, display smoothing, sparse regions; a spectrum image's counts a band of scan rows at a time
   (`countRows`, exact, dense or sparse), for a writer that streams the cube.
 

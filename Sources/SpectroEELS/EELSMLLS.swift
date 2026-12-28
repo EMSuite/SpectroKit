@@ -88,7 +88,8 @@ public nonisolated enum EELSMLLSError: Error, Equatable, Sendable {
 
 /// The fit of an image: per pixel the amplitudes of the background, the edges and the references, with standard errors.
 ///
-/// `Codable` as `EELSModelResult` is: a result read back has every value and no curve.
+/// `Codable` as `EELSModelResult` is, with the same promise for files: a result read back has every value and no curve. A caller that uses
+/// `windowChannels` on an image checks it against that image's channels first: the file does not say how many there were.
 public struct EELSMLLSResult: Sendable, Codable {
     public let nx: Int
     public let ny: Int
@@ -138,9 +139,18 @@ extension EELSMLLSResult {
             windowEV: c.decode(ClosedRange<Double>.self, forKey: .windowEV), windowChannels: c.decode(ClosedRange<Int>.self, forKey: .windowChannels),
             convolved: c.decode(Bool.self, forKey: .convolved), methodName: c.decode(String.self, forKey: .methodName),
             validation: c.decode(String.self, forKey: .validation), basis: nil)
-        // A pixel with no answer has a reason and no amounts.
-        guard holdsImage(nx: nx, ny: ny, count: pixels.count), shells.count == edges.count,
-              pixels.allSatisfy({ $0.intensities.count == ($0.unavailable == nil ? edges.count : 0) }) else { throw doesNotFit(decoder) }
+        guard holdsImage(nx: nx, ny: ny, count: pixels.count), holdEdges(edges, shells: shells), windowChannels.lowerBound >= 0 else {
+            throw doesNotFit(decoder)
+        }
+        // An answered pixel has every amount, and as many degrees of freedom as the window leaves; one with no answer has a reason and no numbers.
+        let shapes = pixels.first { $0.unavailable == nil }?.references.count ?? 0
+        let free = windowChannels.upperBound - windowChannels.lowerBound - edges.count - shapes
+        guard pixels.allSatisfy({ px in
+            px.unavailable == nil
+                ? px.background != nil && px.exponent != nil && px.residualSumOfSquares != nil && px.intensities.count == edges.count
+                    && px.references.count == shapes && px.degreesOfFreedom == free
+                : px.background == nil && px.exponent == nil && px.residualSumOfSquares == nil && px.intensities.isEmpty && px.references.isEmpty
+        }) else { throw doesNotFit(decoder) }
     }
 }
 
