@@ -38,7 +38,7 @@ extension EELSSpectrumImage {
 }
 
 /// A per-pixel answer a method could not give, with the reason (the kit's rule: nil with a reason, never NaN).
-public nonisolated enum EELSUnavailable: String, Error, Sendable, Equatable {
+public nonisolated enum EELSUnavailable: String, Error, Sendable, Equatable, Codable {
     /// The pixel was masked out by the caller.
     case masked
     /// The result at this pixel is not finite (a division or a logarithm that left the real line).

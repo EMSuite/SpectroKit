@@ -54,14 +54,14 @@ public struct EELSMLLSOptions: Sendable, Equatable {
 }
 
 /// One fitted amplitude and its standard error (`Parameter.std` of HyperSpy).
-public struct EELSAmplitude: Sendable, Equatable {
+public struct EELSAmplitude: Sendable, Equatable, Codable {
     public let value: Double
     /// nil when the window has no degrees of freedom left (as many channels as amplitudes).
     public let standardError: Double?
 }
 
 /// One pixel's MLLS answer. A pixel with no answer has a reason and no numbers.
-public struct EELSMLLSPixel: Sendable, Equatable {
+public struct EELSMLLSPixel: Sendable, Equatable, Codable {
     /// The power law's A (per eV, as exSpy: a channel holds A x E^-r x channel width).
     public let background: EELSAmplitude?
     /// The exponent used at this pixel.
@@ -87,7 +87,9 @@ public nonisolated enum EELSMLLSError: Error, Equatable, Sendable {
 }
 
 /// The fit of an image: per pixel the amplitudes of the background, the edges and the references, with standard errors.
-public struct EELSMLLSResult: Sendable {
+///
+/// `Codable` as `EELSModelResult` is: a result read back has every value and no curve.
+public struct EELSMLLSResult: Sendable, Codable {
     public let nx: Int
     public let ny: Int
     /// The masters, in onset order; each stands for every shell of its element and family (`shells`).
@@ -103,13 +105,13 @@ public struct EELSMLLSResult: Sendable {
     public let methodName: String
     /// "none": unvalidated against a standard of known composition.
     public let validation: String
-    fileprivate let basis: EELSEdgeBasis
-    fileprivate let references: [[Double]]
+    fileprivate var basis: EELSEdgeBasis?
+    fileprivate var references: [[Double]] = []
 
     /// The fitted model at one pixel over the whole core-loss axis (power law, edges with the low-loss convolution when one was given, and the
-    /// references), as exSpy's `as_signal()`. nil where the pixel has no answer.
+    /// references), as exSpy's `as_signal()`. nil where the pixel has no answer, and on a result that was read back.
     public func modelCurve(pixel: Int) -> [Double]? {
-        guard pixel >= 0, pixel < pixels.count else { return nil }
+        guard let basis, pixel >= 0, pixel < pixels.count else { return nil }
         let px = pixels[pixel]
         guard let bg = px.background, let r = px.exponent else { return nil }
         var curve = [Double](repeating: 0, count: basis.channels)
@@ -120,6 +122,25 @@ public struct EELSMLLSResult: Sendable {
         }
         for (i, ref) in references.enumerated() { for k in 0 ..< basis.channels { curve[k] += px.references[i].value * ref[k] } }
         return curve
+    }
+}
+
+extension EELSMLLSResult {
+    private enum CodingKeys: String, CodingKey {        // not `basis` and `references`: only `modelCurve(pixel:)` reads them
+        case nx, ny, edges, shells, pixels, windowEV, windowChannels, convolved, methodName, validation
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            nx: c.decode(Int.self, forKey: .nx), ny: c.decode(Int.self, forKey: .ny), edges: c.decode([CoreLossEdge].self, forKey: .edges),
+            shells: c.decode([[CoreLossEdge]].self, forKey: .shells), pixels: c.decode([EELSMLLSPixel].self, forKey: .pixels),
+            windowEV: c.decode(ClosedRange<Double>.self, forKey: .windowEV), windowChannels: c.decode(ClosedRange<Int>.self, forKey: .windowChannels),
+            convolved: c.decode(Bool.self, forKey: .convolved), methodName: c.decode(String.self, forKey: .methodName),
+            validation: c.decode(String.self, forKey: .validation), basis: nil)
+        // A pixel with no answer has a reason and no amounts.
+        guard holdsImage(nx: nx, ny: ny, count: pixels.count), shells.count == edges.count,
+              pixels.allSatisfy({ $0.intensities.count == ($0.unavailable == nil ? edges.count : 0) }) else { throw doesNotFit(decoder) }
     }
 }
 

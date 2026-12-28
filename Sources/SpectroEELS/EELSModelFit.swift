@@ -35,7 +35,7 @@ public struct EELSModelOptions: Sendable, Equatable {
 }
 
 /// One edge's amount at one pixel.
-public struct EdgeIntensityPixel: Sendable, Equatable {
+public struct EdgeIntensityPixel: Sendable, Equatable, Codable {
     /// exSpy's `intensity.value`: the factor on the cross section (barn per eV) in the model; counts per channel are `intensity` x the cross
     /// section x the channel width, times the low-loss counts convolved in when a low loss is given. nil with `unavailable`.
     public let intensity: Double?
@@ -56,7 +56,10 @@ public struct EdgeIntensityPixel: Sendable, Equatable {
 }
 
 /// The fit of an image: per pixel and edge.
-public struct EELSModelResult: Sendable {
+///
+/// `Codable`, to keep a finished fit with its file. The cross sections and the low loss it was made with are not stored, so a result read back
+/// has every value and no curve: `modelCurve(pixel:)` is nil there. Reading refuses a result whose lists do not fit its image.
+public struct EELSModelResult: Sendable, Codable {
     public let nx: Int
     public let ny: Int
     /// The masters, in onset order; each stands for every shell of its element and family (`shells`).
@@ -76,7 +79,7 @@ public struct EELSModelResult: Sendable {
     public let convolved: Bool
     public let methodName: String
     public let validation: String
-    fileprivate let basis: EELSEdgeBasis
+    fileprivate var basis: EELSEdgeBasis?
     /// Set by a fit with per-edge windows (`EELSModelFit.fit(edgeWindows:)`), nil for the one-range joint fit. One entry per `edges`.
     public internal(set) var edgeWindows: [EdgeWindows]? = nil
     /// The signal window each edge was fitted on, as the channels it holds (eV); nil without per-edge windows.
@@ -114,9 +117,9 @@ public struct EELSModelResult: Sendable {
     }
 
     /// The fitted model at one pixel over the whole core-loss axis (background plus every edge, with the low-loss convolution when one was given),
-    /// as exSpy's `as_signal()`. nil where the fit failed.
+    /// as exSpy's `as_signal()`. nil where the fit failed, and on a result that was read back (its cross sections are not stored).
     public func modelCurve(pixel: Int) -> [Double]? {
-        guard pixel >= 0, pixel < pixels.count, let bg = backgrounds[pixel] else { return nil }
+        guard let basis, pixel >= 0, pixel < pixels.count, let bg = backgrounds[pixel] else { return nil }
         if let eb = edgeBackgrounds {
             // per-edge windows: each edge's background plus its amplitude, inside its own signal window; zero elsewhere
             var curve = [Double](repeating: 0, count: basis.channels)
@@ -142,6 +145,45 @@ public struct EELSModelResult: Sendable {
         }
         return curve
     }
+}
+
+extension EELSModelResult {
+    private enum CodingKeys: String, CodingKey {        // not `basis` and `signalRows`: only `modelCurve(pixel:)` reads them
+        case nx, ny, edges, shells, pixels, backgrounds, exponentAtBound, residualSumOfSquares, windowEV, preEdgeWindowEV, convolved, methodName
+        case validation, edgeWindows, fitRangeEV, edgeBackgrounds, strippedPrecedingEdges
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(
+            nx: c.decode(Int.self, forKey: .nx), ny: c.decode(Int.self, forKey: .ny), edges: c.decode([CoreLossEdge].self, forKey: .edges),
+            shells: c.decode([[CoreLossEdge]].self, forKey: .shells), pixels: c.decode([[EdgeIntensityPixel]].self, forKey: .pixels),
+            backgrounds: c.decode([PowerLawParameters?].self, forKey: .backgrounds), exponentAtBound: c.decode([Bool].self, forKey: .exponentAtBound),
+            residualSumOfSquares: c.decode([Double?].self, forKey: .residualSumOfSquares),
+            windowEV: c.decode(ClosedRange<Double>.self, forKey: .windowEV), preEdgeWindowEV: c.decode(ClosedRange<Double>.self, forKey: .preEdgeWindowEV),
+            convolved: c.decode(Bool.self, forKey: .convolved), methodName: c.decode(String.self, forKey: .methodName),
+            validation: c.decode(String.self, forKey: .validation), basis: nil,
+            edgeWindows: c.decodeIfPresent([EdgeWindows].self, forKey: .edgeWindows),
+            fitRangeEV: c.decodeIfPresent([ClosedRange<Double>].self, forKey: .fitRangeEV),
+            edgeBackgrounds: c.decodeIfPresent([[PowerLawParameters?]].self, forKey: .edgeBackgrounds),
+            strippedPrecedingEdges: c.decode(Bool.self, forKey: .strippedPrecedingEdges))
+        let count = pixels.count, m = edges.count
+        guard holdsImage(nx: nx, ny: ny, count: count), shells.count == m, backgrounds.count == count, exponentAtBound.count == count,
+              residualSumOfSquares.count == count, pixels.allSatisfy({ $0.count == m }), edgeWindows.map({ $0.count == m }) ?? true,
+              fitRangeEV.map({ $0.count == m }) ?? true,
+              edgeBackgrounds.map({ $0.count == count && $0.allSatisfy { $0.count == m } }) ?? true else { throw doesNotFit(decoder) }
+    }
+}
+
+/// Whether `count` pixels fill an image of `nx` x `ny`.
+func holdsImage(nx: Int, ny: Int, count: Int) -> Bool {
+    let (pixels, overflow) = nx.multipliedReportingOverflow(by: ny)
+    return nx > 0 && ny > 0 && !overflow && pixels == count
+}
+
+/// A stored fit whose lists do not fit its image.
+func doesNotFit(_ decoder: any Decoder) -> DecodingError {
+    .dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "The stored fit's lists do not fit its image."))
 }
 
 /// The edge columns of a model: the cross sections summed over a group's shells, on the core-loss axis (direct) or convolved with a pixel's low loss.

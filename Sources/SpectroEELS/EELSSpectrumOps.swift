@@ -15,7 +15,7 @@ import Foundation
 import SpectroCore
 
 /// The power law `A * E^-r` of one pixel (HyperSpy `PowerLaw`'s A and r).
-public nonisolated struct PowerLawParameters: Sendable, Equatable {
+public nonisolated struct PowerLawParameters: Sendable, Equatable, Codable {
     public let a: Double
     public let r: Double
     public init(a: Double, r: Double) { self.a = a; self.r = r }
