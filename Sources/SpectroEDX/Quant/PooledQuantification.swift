@@ -622,7 +622,7 @@ public nonisolated enum PooledQuantifier {
     /// `_calculate_covariance`: variance = covariance x RSS / (n - p)). Two departures: a chi-squared below 1 does not shrink the sigma, as the
     /// Poisson variance of the counts is known here; and the channels around the line (1.5 FWHM either side) are also looked at by themselves,
     /// because a line the model lacks is lost in the average over some thousand channels. Their value counts only where chance does not explain it
-    /// (3 standard deviations above 1; one channel's term has the variance 2 + 1/mu for Poisson counts of mean mu).
+    /// (`ChiSquaredChance`: a right model passes the limit once in 1000 lines).
     package static func misfitFactor(_ fit: EDSFitResult, group g: Int, quality: Double, axis: EnergyAxis, resolutionMnKaEV: Double) -> Double {
         var worst = quality.isFinite ? max(quality, 1) : 1
         if let e = XRayLines.line(fit.groupIDs[g])?.energy, let fwhm = XRayLines.fwhm(resolutionMnKaEV: resolutionMnKaEV, atEnergy: e) {
@@ -631,7 +631,7 @@ public nonisolated enum PooledQuantifier {
                 sum += fit.standardizedResidual[k] * fit.standardizedResidual[k]; n += 1
                 variance += 2 + 1 / max(fit.model[k], 1e-3)
             }
-            if n >= 3, sum / n > 1 + 3 * variance.squareRoot() / n { worst = max(worst, sum / n) }
+            if n >= 3, sum / n > ChiSquaredChance.limit(degreesOfFreedom: n, variance: variance) { worst = max(worst, sum / n) }
         }
         return worst.squareRoot()
     }
@@ -641,7 +641,8 @@ public nonisolated enum PooledQuantifier {
         let grown = rows.filter { $0.failure == nil && $0.misfitFactor >= 1.05 }
         guard !grown.isEmpty else { return nil }
         let factors = grown.map { "\($0.element) \u{00D7}\(String(format: $0.misfitFactor >= 10 ? "%.0f" : "%.1f", $0.misfitFactor))" }.joined(separator: ", ")
-        return "\u{03C3} enlarged where the fit is bad (times \u{221A}\u{03C7}\u{00B2}\u{1D63}, as HyperSpy does): \(factors)"
+        return "\u{03C3} enlarged where the fit is bad: \(factors) (\u{221A}\u{03C7}\u{00B2}\u{1D63} of the whole fit, as HyperSpy does, or of the channels "
+            + "around the line where that is larger)"
     }
 
     /// From a factor of 1.2 on the result says that the enlarged sigma may not be enough: HyperSpy's rule takes the misfit as random from channel to
@@ -664,7 +665,7 @@ public nonisolated enum PooledQuantifier {
             guard row.failure == nil, let weak = XRayLines.line(row.groupID)?.energy,
                   let reach = XRayLines.fwhm(resolutionMnKaEV: 130, atEnergy: weak).map({ 4 * $0 }) else { return nil }
             let strong = fit.groupIDs.indices.filter { i in
-                guard fit.values[i] > 0, fit.values[i] >= 50 * max(row.net, row.sigma), let e = XRayLines.line(fit.groupIDs[i])?.energy else { return false }
+                guard fit.values[i] > 0, fit.values[i] >= 50 * max(row.net, row.sigma / row.misfitFactor), let e = XRayLines.line(fit.groupIDs[i])?.energy else { return false }
                 return e > weak && e - weak <= reach
             }.max { fit.values[$0] < fit.values[$1] }
             guard let s = strong else { return nil }

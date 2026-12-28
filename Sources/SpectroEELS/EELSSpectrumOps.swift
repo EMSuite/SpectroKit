@@ -30,12 +30,15 @@ public nonisolated enum EELSSpectrumOps {
     /// exSpy `power_law_extrapolation(window_size, extrapolation_size, fix_neg_r)`: each spectrum is continued by `extrapolationChannels` channels
     /// of `A * x^-r`, with A and r from the two-area estimate over its last `windowChannels` channels. With `fixNegativeR` A is set to 0 where r <= 0
     /// (the continuation is then zero). `fits[p]` is nil where the estimate could not be made (the continuation is zero there).
+    /// `memoryLimit`: the most bytes the continued image may take (`defaultMemoryLimit`); a larger one is an `EELSMemoryLimitError` before
+    /// anything is allocated.
     public static func powerLawExtrapolation<I: EELSSpectrumImage>(
         _ image: I, windowChannels: Int = 20, extrapolationChannels: Int = 1024, fixNegativeR: Bool = false,
+        memoryLimit: Int = EELSSpectrumOps.defaultMemoryLimit,
         cancelled: @Sendable () -> Bool = SpectroCancellation.task, progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> (image: I, fits: [PowerLawParameters?]) {
         let r = try extrapolate(image, windowChannels: windowChannels, extrapolationChannels: extrapolationChannels, fixNegativeR: fixNegativeR,
-                                zeroNonFinite: false, cancelled: cancelled, progress: progress)
+                                zeroNonFinite: false, memoryLimit: memoryLimit, cancelled: cancelled, progress: progress)
         return (r.image, r.fits)
     }
 
@@ -43,32 +46,33 @@ public nonisolated enum EELSSpectrumOps {
     /// finite), its new channels are zeros and `nonFinite[p]` is true, so the caller can leave that pixel unanswered, as exSpy's NaN does,
     /// instead of the whole image failing. The other pixels are exactly those of `powerLawExtrapolation`.
     package static func powerLawExtrapolationFlaggingNonFinite<I: EELSSpectrumImage>(
-        _ image: I, windowChannels: Int, extrapolationChannels: Int,
+        _ image: I, windowChannels: Int, extrapolationChannels: Int, memoryLimit: Int,
         cancelled: @Sendable () -> Bool = SpectroCancellation.task
     ) throws -> (image: I, nonFinite: [Bool]) {
         let r = try extrapolate(image, windowChannels: windowChannels, extrapolationChannels: extrapolationChannels, fixNegativeR: false,
-                                zeroNonFinite: true, cancelled: cancelled, progress: nil)
+                                zeroNonFinite: true, memoryLimit: memoryLimit, cancelled: cancelled, progress: nil)
         return (r.image, r.nonFinite)
     }
 
-    /// The most bytes an extrapolated image may take: half of the machine's memory. exSpy has no cap (NumPy raises MemoryError);
-    /// here a larger result is refused before it is allocated, as the input and the transform that follows need the other half.
-    package static let extrapolationByteBudget = Int(clamping: ProcessInfo.processInfo.physicalMemory / 2)
+    /// The most bytes an extrapolated image may take unless the caller says otherwise: half of the machine's memory. exSpy has no cap (NumPy
+    /// raises MemoryError); here a larger result is refused before it is allocated, as the input and the transform that follows need the other
+    /// half. An iPad gives an app less than the machine has, so an app there passes its own `memoryLimit`.
+    public static let defaultMemoryLimit = Int(clamping: ProcessInfo.processInfo.physicalMemory / 2)
 
     private static func extrapolate<I: EELSSpectrumImage>(
-        _ image: I, windowChannels: Int, extrapolationChannels: Int, fixNegativeR: Bool, zeroNonFinite: Bool,
+        _ image: I, windowChannels: Int, extrapolationChannels: Int, fixNegativeR: Bool, zeroNonFinite: Bool, memoryLimit: Int,
         cancelled: @Sendable () -> Bool, progress: (@Sendable (Double) -> Void)?
     ) throws -> (image: I, fits: [PowerLawParameters?], nonFinite: [Bool]) {
         let n = image.channels
         guard extrapolationChannels >= 1 else { throw EELSDeconvolutionError.extrapolationWindowTooWide(window: windowChannels, channels: n) }
         guard windowChannels >= 3, windowChannels <= n else { throw EELSDeconvolutionError.extrapolationWindowTooWide(window: windowChannels, channels: n) }
-        // An extension or a cube past Int, or a result past the memory budget, is refused in words, never a trap (#138).
+        // An extension or a cube past Int, or a result past the memory limit, is refused in words, never a trap (#138).
         let (extended, o1) = n.addingReportingOverflow(extrapolationChannels)
         let (pixels, o2) = image.nx.multipliedReportingOverflow(by: image.ny)
         let (values, o3) = pixels.multipliedReportingOverflow(by: extended)
-        guard !o1, !o2, !o3, values <= extrapolationByteBudget / MemoryLayout<Double>.stride else {
-            throw EELSDeconvolutionError.extrapolationWindowTooWide(window: extrapolationChannels, channels: n)
-        }
+        let (bytes, o4) = values.multipliedReportingOverflow(by: MemoryLayout<Double>.stride)
+        guard !o1, !o2, !o3, !o4 else { throw EELSDeconvolutionError.extrapolationWindowTooWide(window: extrapolationChannels, channels: n) }
+        guard bytes <= memoryLimit else { throw EELSMemoryLimitError(neededBytes: bytes, limitBytes: memoryLimit) }
         let axis = try EELSAxis(offset: image.energyOffsetEV, scale: image.energyScaleEV, size: extended)
         // x1 = index2value(size - window), x2 = index2value(size - 1) on the ORIGINAL axis; the window indices come from the extended one.
         let x1 = axis.energy(ofChannel: n - windowChannels), x2 = axis.energy(ofChannel: n - 1)

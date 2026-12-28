@@ -54,16 +54,20 @@ public struct EdgeIntensityPixel: Sendable, Equatable, Codable {
     public let intensityStd: Double?
     /// How well the edge fits on its signal window: Pearson's reduced chi-squared of the counts against background plus edge. About 1 for raw counts and a
     /// right model; `intensityStd` holds its square root where it is above 1. nil wherever `intensityStd` is, and in results saved before it existed.
-    public let signalReducedChiSquared: Double?
+    /// (Short names and `Float`: a map's file holds them for every pixel and edge.)
+    public let signalChi2: Float?
     /// The same for the power law on the edge's background window.
-    public let backgroundReducedChiSquared: Double?
-    /// Whether one of the two is above what counting noise explains (`EELSModelFit.chanceLimit`): `EELSModelResult.fitWarnings(pixel:)` then says so.
-    public let misfitBeyondNoise: Bool?
-    init(intensity: Double?, arealDensityPerNM2: Double?, unavailable: EELSUnavailable?, intensityStd: Double? = nil, signalReducedChiSquared: Double? = nil,
-         backgroundReducedChiSquared: Double? = nil, misfitBeyondNoise: Bool? = nil) {
+    public let backgroundChi2: Float?
+    /// Whether the counts on the signal window miss the model by more than noise explains, the background's own error included: a right model does so about
+    /// once in 500 times. nil where nothing was tested, as `signalChi2`. In words: `EELSModelResult.fitWarnings(pixel:)`.
+    public let signalMisfit: Bool?
+    /// The same for the background window.
+    public let backgroundMisfit: Bool?
+    init(intensity: Double?, arealDensityPerNM2: Double?, unavailable: EELSUnavailable?, intensityStd: Double? = nil, signalChi2: Float? = nil,
+         backgroundChi2: Float? = nil, signalMisfit: Bool? = nil, backgroundMisfit: Bool? = nil) {
         self.intensity = intensity; self.arealDensityPerNM2 = arealDensityPerNM2; self.unavailable = unavailable; self.intensityStd = intensityStd
-        self.signalReducedChiSquared = signalReducedChiSquared; self.backgroundReducedChiSquared = backgroundReducedChiSquared
-        self.misfitBeyondNoise = misfitBeyondNoise
+        self.signalChi2 = signalChi2; self.backgroundChi2 = backgroundChi2
+        self.signalMisfit = signalMisfit; self.backgroundMisfit = backgroundMisfit
     }
 }
 
@@ -112,18 +116,21 @@ public struct EELSModelResult: Sendable, Codable {
         return eb[pixel][edge]?.r
     }
 
-    /// One sentence for each edge whose model misses the counts by more than their noise at this pixel, on its signal or its background window. To be shown with
+    /// One sentence for each window (signal, background) in which an edge's model misses the counts by more than their noise at this pixel. To be shown with
     /// the numbers: the enlarged sigma takes the misfit as random from channel to channel (HyperSpy's rule), and a peak or a hidden edge the model lacks
-    /// is not, so the intensity can be further off than it says. Raw counts only: on deconvolved or scaled data a chi-squared says nothing.
-    /// Empty for the joint fit, which has no sigma.
+    /// is not, so the intensity can be further off than it says. Raw counts only: on deconvolved or scaled data the test says nothing.
+    /// Empty also where nothing was tested: the joint fit, an edge after a stripped one, a result saved before the test existed (`signalMisfit` is nil).
     public func fitWarnings(pixel: Int) -> [String] {
         guard pixel >= 0, pixel < pixels.count else { return [] }
-        return zip(edges, pixels[pixel]).compactMap { edge, value in
-            guard value.misfitBeyondNoise == true, let signal = value.signalReducedChiSquared, let background = value.backgroundReducedChiSquared else { return nil }
-            let chi = max(signal, background), window = signal >= background ? "signal" : "background"
-            let figure = String(format: chi >= 1e5 ? "%.1e" : chi >= 10 ? "%.0f" : "%.1f", chi)
-            return "\(edge.element) \(edge.subshell): the fit misses the counts in the \(window) window by more than their noise (\u{03C7}\u{00B2}/dof \(figure)). "
-                + "The \u{03C3} was enlarged for it, but the value can be off by more. Look for a missing edge or peak, or move the windows"
+        return zip(edges, pixels[pixel]).flatMap { edge, value -> [String] in
+            [("signal", value.signalMisfit, value.signalChi2), ("background", value.backgroundMisfit, value.backgroundChi2)].compactMap { window, misfit, chi in
+                guard misfit == true, let chi else { return nil }
+                let size = chi < 1.5 ? "little in each channel, but over many together"
+                    : "\u{03C7}\u{00B2}/dof " + String(format: chi >= 1e5 ? "%.1e" : chi >= 10 ? "%.0f" : "%.1f", chi)
+                return "\(edge.element) \(edge.subshell): the fit misses the counts in the \(window) window by more than their noise (\(size)). "
+                    + (chi >= 1.1 ? "The \u{03C3} was enlarged for it, but the value can be off by more. " : "The \u{03C3} does not hold this: the value can be off by more. ")
+                    + "Look for a missing edge or peak, or move the windows"
+            }
         }
     }
 
@@ -438,9 +445,10 @@ public enum EELSModelFit {
         var backgrounds: [PowerLawParameters?] = []
         var intensities: [Double] = []
         var intensityStds: [Double?] = []
-        var signalChi: [Double?] = []
-        var backgroundChi: [Double?] = []
-        var beyondNoise: [Bool?] = []
+        var signalChi: [Float?] = []
+        var backgroundChi: [Float?] = []
+        var signalMisfit: [Bool?] = []
+        var backgroundMisfit: [Bool?] = []
         var rss = 0.0
         var atBound = false
     }
@@ -453,7 +461,7 @@ public enum EELSModelFit {
     private static func intensityStd(
         work: [Double], bgRows: [Range<Int>], logE: [Double], signalRows: Range<Int>, column: [Double], cc: Double, a: Double, r: Double, atBound: Bool,
         energies: [Double], scale: Double, signalChi: Double, backgroundChi: Double
-    ) -> Double {
+    ) -> (std: Double, covariance: (aa: Double, ar: Double, rr: Double)) {
         var signalNoise = 0.0
         var g0 = 0.0, g1 = 0.0
         for (i, k) in signalRows.enumerated() {
@@ -472,7 +480,7 @@ public enum EELSModelFit {
             s00 += j0 * j0; s01 += j0 * j1; s11 += j1 * j1
             m00 += v * j0 * j0; m01 += v * j0 * j1; m11 += v * j1 * j1
         } }
-        var backgroundVar = 0.0
+        var backgroundVar = 0.0, covariance = (aa: 0.0, ar: 0.0, rr: 0.0)
         let det = s00 * s11 - s01 * s01
         if !atBound, det.isFinite, det > 1e-12 * s00 * s11, s00 > 0 {
             // C = S^-1 M S^-1 with S^-1 = [[s11, -s01], [-s01, s00]] / det
@@ -482,38 +490,63 @@ public enum EELSModelFit {
             let c00 = t00 * i00 + t01 * i01, c01 = t00 * i01 + t01 * i11
             let c10 = t10 * i00 + t11 * i01, c11 = t10 * i01 + t11 * i11
             backgroundVar = g0 * (c00 * g0 + c01 * g1) + g1 * (c10 * g0 + c11 * g1)
+            covariance = (c00, (c01 + c10) / 2, c11)
         } else if s00 > 0 {
             backgroundVar = g0 * g0 * m00 / (s00 * s00)
+            covariance.aa = m00 / (s00 * s00)
         }
-        return max(0, (signalNoise * max(signalChi, 1) + backgroundVar * max(backgroundChi, 1)) / (cc * cc)).squareRoot()
+        return (max(0, (signalNoise * max(signalChi, 1) + backgroundVar * max(backgroundChi, 1)) / (cc * cc)).squareRoot(), covariance)
     }
 
     /// Pearson's chi-squared of `counts` against `model` over the degrees of freedom; channels with a model that is not positive are left out, and 1 comes back
-    /// where nothing is left to judge by. `beyondNoise`: it is more than `chanceLimit` standard deviations above 1, the deviation that of Poisson counts
-    /// (one channel's term has the variance 2 + 1/m); or the same holds for the sums over 8 blocks of channels, which show a broad misfit that is small in
-    /// every channel.
-    private static func reducedChiSquared(counts: [Double], model: [Double], parameters: Int) -> (value: Double, beyondNoise: Bool) {
-        var chi = 0.0, variance = 0.0, n = 0
-        for (y, m) in zip(counts, model) where m > 0 { chi += (y - m) * (y - m) / m; variance += 2 + 1 / m; n += 1 }
-        guard n > parameters, chi.isFinite else { return (1, false) }
-        let dof = Double(n - parameters)
-        let limit = { (variance: Double, dof: Double) in 1 + chanceLimit * variance.squareRoot() / dof }
-        if chi / dof > limit(variance, dof) { return (chi / dof, true) }
-        let blocks = 8
-        guard counts.count >= 3 * blocks else { return (chi / dof, false) }
-        var blockChi = 0.0, blockVariance = 0.0
-        for b in 0 ..< blocks {
-            var difference = 0.0, expected = 0.0
-            for i in b * counts.count / blocks ..< (b + 1) * counts.count / blocks where model[i] > 0 { difference += counts[i] - model[i]; expected += model[i] }
-            guard expected > 0 else { return (chi / dof, false) }
-            blockChi += difference * difference / expected; blockVariance += 2 + 1 / expected
-        }
-        let blockDof = Double(blocks - parameters)
-        return (chi / dof, blockChi / blockDof > limit(blockVariance, blockDof))
+    /// where nothing is left to judge by.
+    private static func reducedChiSquared(counts: [Double], model: [Double], parameters: Int) -> Double {
+        var chi = 0.0, n = 0
+        for (y, m) in zip(counts, model) where m > 0 { chi += (y - m) * (y - m) / m; n += 1 }
+        return n > parameters && chi.isFinite ? chi / Double(n - parameters) : 1
     }
 
-    /// Standard deviations above 1 from which a window's reduced chi-squared counts as a misfit and not as noise.
-    static let chanceLimit = 4.0
+    /// Whether a window's counts miss the model by more than noise explains (`ChiSquaredChance`), per channel or summed over 8 blocks of channels, which show
+    /// a broad misfit that is small in every channel. `difference` is counts minus background, `expected` the model's counts. `columns` are what the
+    /// difference may hold without being a misfit: first `free` columns of any amount, then columns whose amounts have an expected spread, given as the
+    /// inverse of their covariance (`information`, row by row). For the signal window these are the edge, and the background's error in level and slope: the
+    /// chi-squared at the best amounts is then that of a right model, extrapolated background included.
+    private static func missesMoreThanNoise(difference: [Double], expected: [Double], columns: [[Double]], free: Int, information: [Double]) -> Bool {
+        let n = difference.count, m = columns.count
+        for groups in [n, 8] where groups == n || n >= 3 * groups {
+            var normal = [Double](repeating: 0, count: m * m), right = [Double](repeating: 0, count: m), sums = [Double](repeating: 0, count: m)
+            var chi = 0.0, variance = 0.0, used = 0
+            for g in 0 ..< groups {
+                var d = 0.0, e = 0.0
+                for j in 0 ..< m { sums[j] = 0 }
+                for i in g * n / groups ..< (g + 1) * n / groups where expected[i] > 0 {
+                    d += difference[i]; e += expected[i]
+                    for j in 0 ..< m { sums[j] += columns[j][i] }
+                }
+                guard e > 0 else { continue }
+                used += 1; chi += d * d / e; variance += 2 + 1 / e
+                for j in 0 ..< m { right[j] += sums[j] * d / e; for l in 0 ... j { normal[j * m + l] += sums[j] * sums[l] / e } }
+            }
+            let prior = m - free
+            for j in 0 ..< prior { for l in 0 ... j { normal[(free + j) * m + free + l] += information[j * prior + l] } }
+            // chi-squared at the best amounts: chi - |L^-1 right|^2, L the Cholesky factor of `normal`; a column with nothing of its own is left out.
+            for j in 0 ..< m {
+                let own = normal[j * m + j]
+                for l in 0 ..< j { normal[j * m + j] -= normal[j * m + l] * normal[j * m + l]; right[j] -= normal[j * m + l] * right[l] }
+                let pivot = normal[j * m + j] > 1e-12 * own ? normal[j * m + j].squareRoot() : 0
+                normal[j * m + j] = pivot
+                right[j] = pivot > 0 ? right[j] / pivot : 0
+                for i in j + 1 ..< max(m, j + 1) {
+                    for l in 0 ..< j { normal[i * m + j] -= normal[i * m + l] * normal[j * m + l] }
+                    normal[i * m + j] = pivot > 0 ? normal[i * m + j] / pivot : 0
+                }
+                chi -= right[j] * right[j]
+            }
+            let k = Double(used - free)
+            if k > 0, chi.isFinite, chi / k > ChiSquaredChance.limit(degreesOfFreedom: k, variance: variance * k / Double(used)) { return true }
+        }
+        return false
+    }
 
     private static func fitWindowed(
         coreLoss: CoreLossSpectrumImage, edges: [CoreLossEdge], microscope: EELSMicroscope, lowLoss: LowLossSpectrumImage?, mask: PixelMask?,
@@ -597,17 +630,37 @@ public enum EELSModelFit {
                     let intensity = max(0, cd / cc)
                     out.intensities.append(intensity)
                     if options.stripPrecedingEdges && g > 0 {
-                        out.intensityStds.append(nil); out.signalChi.append(nil); out.backgroundChi.append(nil); out.beyondNoise.append(nil)
+                        out.intensityStds.append(nil); out.signalChi.append(nil); out.backgroundChi.append(nil)
+                        out.signalMisfit.append(nil); out.backgroundMisfit.append(nil)
                     } else {
-                        let power = { (k: Int) in f.a * Libm.pow(basis.energies[k], -f.r) * basis.scale }
-                        let backgroundChi = reducedChiSquared(counts: yb, model: bgRows[g].flatMap { $0.map(power) }, parameters: f.atBound ? 1 : 2)
-                        let signalChi = reducedChiSquared(counts: rows.map { work[$0] }, model: rows.enumerated().map { power($1) + cd / cc * column[$0] },
-                                                          parameters: 1)
-                        out.signalChi.append(signalChi.value); out.backgroundChi.append(backgroundChi.value)
-                        out.beyondNoise.append(signalChi.beyondNoise || backgroundChi.beyondNoise)
-                        out.intensityStds.append(intensityStd(
+                        let backgroundRows = bgRows[g].flatMap { Array($0) }
+                        let below = backgroundRows.map { f.a * Libm.pow(basis.energies[$0], -f.r) * basis.scale }
+                        let above = rows.map { f.a * Libm.pow(basis.energies[$0], -f.r) * basis.scale }
+                        let expected = above.enumerated().map { $1 + cd / cc * column[$0] }
+                        let backgroundChi = reducedChiSquared(counts: yb, model: below, parameters: f.atBound ? 1 : 2)
+                        let signalChi = reducedChiSquared(counts: rows.map { work[$0] }, model: expected, parameters: 1)
+                        let (std, c) = intensityStd(
                             work: work, bgRows: bgRows[g], logE: bgLogE[g], signalRows: rows, column: column, cc: cc, a: f.a, r: f.r, atBound: f.atBound,
-                            energies: basis.energies, scale: basis.scale, signalChi: signalChi.value, backgroundChi: backgroundChi.value))
+                            energies: basis.energies, scale: basis.scale, signalChi: signalChi, backgroundChi: backgroundChi)
+                        out.intensityStds.append(std); out.signalChi.append(Float(signalChi)); out.backgroundChi.append(Float(backgroundChi))
+                        // The background as level (ln B at the window's middle) and slope, which are nearly independent there.
+                        let middle = bgLogE[g].reduce(0, +) / Double(max(bgLogE[g].count, 1))
+                        let slope = { (model: [Double], channels: [Int]) in zip(model, channels).map { -$0 * (log(basis.energies[$1]) - middle) } }
+                        let belowColumns = f.a > 0 ? (c.rr > 0 ? [below, slope(below, backgroundRows)] : [below]) : []
+                        out.backgroundMisfit.append(missesMoreThanNoise(
+                            difference: zip(yb, below).map { $0 - $1 }, expected: below, columns: belowColumns, free: belowColumns.count, information: []))
+                        var columns = [column], information: [Double] = []
+                        if f.a > 0, c.aa > 0 {
+                            let level = c.aa / (f.a * f.a) - 2 * middle * c.ar / f.a + middle * middle * c.rr, both = c.ar / f.a - middle * c.rr
+                            let det = level * c.rr - both * both
+                            if c.rr > 0, det > 0 {
+                                columns += [above, slope(above, Array(rows))]
+                                information = [c.rr / det, -both / det, -both / det, level / det]
+                            } else if c.rr == 0 {
+                                columns.append(above); information = [1 / level]
+                            }
+                        }
+                        out.signalMisfit.append(missesMoreThanNoise(difference: d, expected: expected, columns: columns, free: 1, information: information))
                     }
                     for i in 0 ..< rows.count { let e = d[i] - intensity * column[i]; out.rss += e * e }
                     if options.stripPrecedingEdges, g + 1 < m, intensity > 0 {        // strip this edge, tail included, before the next one is fitted
@@ -629,7 +682,8 @@ public enum EELSModelFit {
             }
             pixels.append((0 ..< m).map { g in
                 EdgeIntensityPixel(intensity: f.intensities[g], arealDensityPerNM2: basis.convolved ? f.intensities[g] * 1e10 : nil, unavailable: nil, intensityStd: f.intensityStds[g],
-                                   signalReducedChiSquared: f.signalChi[g], backgroundReducedChiSquared: f.backgroundChi[g], misfitBeyondNoise: f.beyondNoise[g])
+                                   signalChi2: f.signalChi[g], backgroundChi2: f.backgroundChi[g],
+                                   signalMisfit: f.signalMisfit[g], backgroundMisfit: f.backgroundMisfit[g])
             })
             backgrounds.append(f.backgrounds[0]); perEdge.append(f.backgrounds); atBound.append(f.atBound); rss.append(f.rss)
         }
