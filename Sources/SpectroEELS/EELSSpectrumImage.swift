@@ -89,6 +89,27 @@ public nonisolated enum EELSDeconvolutionError: Error, Equatable, Sendable {
     case fftSetup(size: Int)
 }
 
+/// A continued spectrum image would take more memory than the caller allows (`memoryLimit`). It was not allocated.
+public nonisolated struct EELSMemoryLimitError: LocalizedError, Equatable, Sendable {
+    public let neededBytes: Int
+    public let limitBytes: Int
+
+    public init(neededBytes: Int, limitBytes: Int) {
+        self.neededBytes = neededBytes
+        self.limitBytes = limitBytes
+    }
+
+    public var errorDescription: String? {
+        "Continuing the spectra past their last channel needs \(Self.gigabytes(neededBytes, .up)) of memory, and \(Self.gigabytes(limitBytes, .down)) may be used for it. Crop or bin the spectrum image before opening it."
+    }
+
+    /// A need is rounded up and a limit down, so that 8.0 GB are never refused for want of 8.0 GB.
+    private static func gigabytes(_ bytes: Int, _ rounding: FloatingPointRoundingRule) -> String {
+        let tenths = (Double(bytes) / 1_073_741_824 * 10).rounded(rounding)
+        return String(format: "%.1f GB", locale: Locale(identifier: "en_US_POSIX"), tenths / 10)
+    }
+}
+
 public nonisolated enum EELSModelError: Error, Equatable, Sendable {
     case noEdgeInRange(fromEV: Double, toEV: Double)
     case edgeNotBundled(String)
