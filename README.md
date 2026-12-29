@@ -129,9 +129,9 @@ print("validation:", PooledQuantification.abundanceValidation, "(agreement with 
 
 ```
 proposed elements: Mg Si Al
-Mg 58.08 at.% +- 5.20
-Si 13.96 at.% +- 2.92
-Al 27.96 at.% +- 3.39
+Mg 58.08 at.% +- 3.65
+Si 13.96 at.% +- 2.54
+Al 27.96 at.% +- 4.12
 validation: none (agreement with exSpy is not validation)
 ```
 
