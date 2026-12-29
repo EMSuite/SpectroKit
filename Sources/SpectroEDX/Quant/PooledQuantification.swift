@@ -564,8 +564,9 @@ public nonisolated enum PooledQuantifier {
         footer += sumEscapeLines
         // WP3b F3's wording item (D5: list x range x estimator moved Ti by ~ +-20 % against a counting sigma of ~4 %).
         footer.append(sigmaScopeLine)
-        footer.append(sigmaFitLine(label: qualityLabel, value: quality))   // the fit's own misfit, stated beside the scope (no bar, no colour)
-        if let l = misfitLine(rows, label: qualityLabel) { footer.append(l) }
+        let enlarged = misfitLine(rows, label: qualityLabel)
+        footer.append(sigmaFitLine(label: qualityLabel, value: quality, listed: enlarged != nil))   // the fit's own misfit, stated beside the scope (no bar, no colour)
+        if let enlarged { footer.append(enlarged) }
         warnings += misfitWarnings(rows, label: qualityLabel, quality: quality)
             + weakNeighbourWarnings(rows: rows, fit: fit, policy: policy.fit, axis: axis, background: plotBackground,
                                     isSmooth: method.background == .flexible && method.estimator == .poissonMaximumLikelihood)
@@ -625,9 +626,11 @@ public nonisolated enum PooledQuantifier {
     }
 
     /// "\u{03C3} is counting statistics alone where \u{03C7}\u{00B2}\u{1D63} is 1 or less; this fit is at 54.8 (Pearson)": when a sigma holds more, and what this fit is.
-    package static func sigmaFitLine(label: String, value: Double) -> String {
+    /// `listed`: the next line of the footer lists enlarged errors. In a whole fit at 1 or less those are lines enlarged for the channels around them, so the
+    /// sentence leaves them out.
+    package static func sigmaFitLine(label: String, value: Double, listed: Bool = false) -> String {
         let (name, suffix) = qualityParts(label)
-        return "\u{03C3} is counting statistics alone where \(name) is 1 or less; this fit is at \(formattedQuality(value))\(suffix)"
+        return "\u{03C3} is counting statistics alone where \(name) is 1 or less\(listed && value <= 1 ? " and the line is not listed below" : ""); this fit is at \(formattedQuality(value))\(suffix)"
     }
 
     private static func qualityParts(_ label: String) -> (name: String, suffix: String) {
@@ -824,11 +827,12 @@ public nonisolated enum PooledQuantifier {
     /// measurement: the mean is off by at least about this share, so below it the thickness is the larger error.
     package static let gasShareWarningPercent = 5.0
 
-    /// The mean gives O the density of the gas and a metal that of the pure metal. A light oxide is then too thin (MgO 1.05 for 3.58 g/cm^3), a heavy
-    /// one too dense (Fe3O4 5.7 for 5.17, HfO2 11.3 for 9.7).
+    /// The mean gives O the density of the gas and a metal that of the pure metal. The compound's own can lie on either side: MgO has 3.58 g/cm^3 where the
+    /// mean is 1.05, CuO 6.3 where it is 7.1, Fe3O4 5.17 for 5.7.
     private static func densityWarning(_ density: PooledQuantification.AbsorptionDensity) -> String {
-        String(format: "the absorption correction took a density of %.3g g/cm\u{00B3}, the mean of the pure elements with %@ as a gas: a compound's can be higher "
-            + "or lower, so the correction can be too small or too large. Type the specimen's density", density.gPerCm3, density.gases.joined(separator: ", "))
+        String(format: "the absorption correction took a density of %.3g g/cm\u{00B3}, the elements' mean with %@ as a gas. A compound's own can be far higher "
+            + "(MgO) or somewhat lower (CuO), so the correction can be too small or too large. Type the specimen's density",
+               density.gPerCm3, density.gases.joined(separator: ", "))
     }
 
     private static func absorptionPlan(_ method: QuantificationMethod, _ meta: SpectrumImageMetadata,

@@ -61,6 +61,10 @@ struct SpectroscopyQuantifyTests {
         #expect(PooledQuantifier.qualityText(label: "\u{03C7}\u{00B2}\u{1D63} (Pearson)", value: 3318.4) == "\u{03C7}\u{00B2}\u{1D63} 3318 (Pearson)")
         #expect(PooledQuantifier.qualityText(label: "reduced deviance", value: 1.024) == "reduced deviance 1.02")
         #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.024) == "\u{03C3} is counting statistics alone where reduced deviance is 1 or less; this fit is at 1.02")
+        // A line enlarged for the channels around it can stand below a whole fit under 1 (SpectroKit#169).
+        #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 0.98, listed: true)
+            == "\u{03C3} is counting statistics alone where reduced deviance is 1 or less and the line is not listed below; this fit is at 0.98")
+        #expect(!PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 5, listed: true).contains("listed"))
     }
 
     // MARK: - The pooled fit against truth
@@ -218,7 +222,7 @@ struct SpectroscopyQuantifyTests {
         #expect(taken.source == .meanOfElements && taken.gases == ["O"] && taken.isDoubtful)
         #expect((taken.gPerCm3 > handbook) == isTooDense, "\(taken.gPerCm3) g/cm3, handbook \(handbook)")
         let warning = try #require(rule.warnings.first { $0.contains("with O as a gas") }, "\(rule.warnings) \(rule.footerLines)")
-        #expect(warning.contains(String(format: "%.3g g/cm", taken.gPerCm3)) && warning.contains("higher or lower"), "\(warning)")
+        #expect(warning.contains(String(format: "%.3g g/cm", taken.gPerCm3)) && warning.contains("too small or too large"), "\(warning)")
         #expect(warning.hasSuffix("Type the specimen's density"), "the EDS room looks for these words: \(warning)")
         input.method.densityGPerCm3 = handbook
         let typed = try PooledQuantifier.run(input, tables: Self.tables)
