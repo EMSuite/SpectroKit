@@ -361,7 +361,8 @@ in the channels of the line (one FWHM either side; polynomial 8 %). The unlisted
 zero at the beam energy. With least squares in place of maximum likelihood the same background reads Mg 26 to 37 % too low with the
 axis locked and 3 to 17 % with it refined (every element listed): the two belong together.
 Over the six pools of `SmoothBackgroundTests` (3960 channels, one run each on a Linux machine) a fit takes 0.8 to 2.6 s with the energy axis refined, where the
-polynomial takes 0.3 to 0.7 s and the continuum with the Al edge 0.7 to 1.3 s; with the axis locked 0.4 to 1.4 s against 0.1 to 0.2 s. The Mac is not measured yet.
+polynomial takes 0.3 to 0.7 s and the continuum with the Al edge 0.7 to 1.3 s; with the axis locked 0.4 to 1.4 s against 0.1 to 0.2 s. On the Mac the new default is the
+faster one: 111 ms for 3 elements and 164 ms for 8 (2048 channels, axis refined, median of 15), where the polynomial with least squares takes 147 and 268 ms.
 Tests: `SmoothBackgroundTests`, `DefaultBackgroundTests`, `SpectroscopyFitRangeTests.testP1cTheDefaultFitReadsTiRight` and
 `testAForgottenLineGoesPartlyIntoTheBackground`.
 
