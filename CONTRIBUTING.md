@@ -14,7 +14,8 @@ swift test -c release
 
 Use the release configuration: the numerical code is 20 to 50 times slower unoptimised, and the full suite is impractically
 slow in Debug. `tools/test.sh` runs the same command with extra warning checks. `tools/consumer-check/run.sh` builds two small
-packages that depend on SpectroKit the way an outside project would, which confirms the public API is usable.
+packages that depend on SpectroKit the way an outside project would, which confirms the public API is usable. `tools/ipad-build.sh integration`
+builds every library for the iPad Simulator; it changes `Package.swift`, so undo that afterwards.
 
 Tests use [Swift Testing](https://github.com/swiftlang/swift-testing) (`import Testing`, `@Test`, `#expect`), not XCTest.
 
