@@ -698,11 +698,11 @@ public nonisolated enum PooledQuantifier {
     package static let smoothBackgroundError = 0.06
 
     /// A weak quantified line on the low-energy side of a line at least 50 times stronger and within 4 FWHM of it: the background and the strong line's tail
-    /// decide its area, not the counts. On the simulated AlMgSi pools (Mg 0.6 at%, Al K-alpha 300 times stronger; noise-free) Mg K-alpha reads +73 to +77 %
-    /// with the polynomial background and -16 to -43 % with the continuum split at the Al K edge (SpectroKit#60): these always warn. The smooth background
-    /// fitted by maximum likelihood reads -9 to +2 % there (-14 % on the pool that holds Ga, when Ga is
+    /// decide its area, not the counts. On the simulated AlMgSi pools (Mg 0.6 at%, Al K-alpha 300 times stronger; noise-free, axis locked) Mg K-alpha reads +70 to +77 %
+    /// with the polynomial background and -13 to -43 % with the continuum split at the Al K edge (SpectroKit#60): these always warn. The smooth background
+    /// fitted by maximum likelihood reads -6 to +2 % there (-14 % on the pool that holds Ga, when Ga is
     /// not listed), and warns only where its own error (`smoothBackgroundError`) is more than the line's sigma: with many counts.
-    /// Fitted by least squares it reads 27 to 38 % too low, so `isSmooth` is false then and the warning always shows.
+    /// Fitted by least squares it reads 26 to 37 % too low, so `isSmooth` is false then and the warning always shows.
     package static func weakNeighbourWarnings(rows: [PooledQuantification.Row], fit: EDSFitResult, policy: FitPolicy, axis: EnergyAxis, background: [Double],
                                               isSmooth: Bool) -> [String] {
         let noted = fit.warnings.contains(ContinuumForm.weakLineBiasNote)         // the continuum fits have their own note for Mg and Si beside Al

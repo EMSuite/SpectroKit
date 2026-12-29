@@ -103,7 +103,7 @@ struct NNLSWorkspaceTests {
         }
     }
 
-    /// The condensed search (one row per column) finds the same minimum as the search on all channels; without being asked nothing is condensed; and two
+    /// The condensed search (one row per column) finds the same minimum as the search on all channels, and two
     /// columns too close for scalar products are left to the full search. Mutation: the limit 1e-8 on the squared pivot left out - red (the last part).
     @Test func theCondensedSearchFindsTheSameMinimum() throws {
         for seed in 1...12 as ClosedRange<UInt64> {

@@ -54,8 +54,8 @@ struct SmoothBackgroundTests {
         #expect(squares.warnings.contains { $0.hasPrefix("Mg lies on the low-energy side of Al") && $0.contains("can move Mg by more than its") }, "\(squares.warnings)")
     }
 
-    /// Strong lines do not move: alloys with much Mg stay within 2 %. A little Si beside much Al stays low, by 10 to 11 %, less than with exSpy's
-    /// polynomial (14 to 17 %): the smooth curve takes part of the line that far down the Al line's flank.
+    /// Strong lines do not move: alloys with much Mg stay within 2 %. A little Si beside much Al stays low, by 10 to 11 % with the axis locked, less than with exSpy's
+    /// polynomial (13 to 14 %): the smooth curve takes part of the line that far down the Al line's flank.
     @Test func strongLinesStayRight() throws {
         for (name, isStrong) in [("L6", true), ("L7", true), ("L5", false), ("M_A", false)] {
             let (c, q) = try Self.pool(name)

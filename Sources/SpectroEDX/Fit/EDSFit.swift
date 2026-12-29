@@ -227,7 +227,7 @@ package nonisolated enum EDSFit {
         let pearson = (0..<n).reduce(0.0) { $0 + residual[$1] * residual[$1] / max(mu[$1], EDSFitResult.standardizedFloor) }
         let floor = irls?.muFloor ?? 1e-6
         let dev = PoissonMLFit.deviance(y: y, mu: mu, floor: floor)
-        // Every column counts, also those of the smooth background (about 31, of which its penalty leaves some 16 free): of thousands of channels, under 1 %.
+        // Every column counts, also those of the smooth background (34 from 0.2 to 20 keV, of which its penalty leaves some 16 free): of thousands of channels, under 1 %.
         let dof = n - design.parameterCount
         let dofD = dof > 0 ? Double(dof) : Double.nan
 

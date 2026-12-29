@@ -40,7 +40,7 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     /// freedom in four line widths or a quarter of the energy, which knows nothing of the specimen (`FlexibleContinuum`).
     /// `.wholeRangePolynomial6` is eXSpy's, the default from #156 to #60: a polynomial (order 6 unless `polynomialOrder` says
     /// otherwise) with no absorption edge, the parity path. It cannot follow the bend of the continuum near 1 keV and reads a little Mg beside
-    /// much Al 73 to 77 % too high on simulated alloys (docs/parity.md). It is
+    /// much Al 70 to 82 % too high on simulated alloys (docs/parity.md). It is
     /// fitted over the default range, 0.2 to 20 keV, not eXSpy's whole axis (type `fitToKeV` for that); the kit also fits Si-escape
     /// peaks, sum peaks where significant, and non-negative line areas by default, which eXSpy does not. The case keeps its stored
     /// name `wholeRangePolynomial6`. `.empiricalWithAlEdge` is a choice for a specimen with Al in it: a Kramers x Bernstein continuum split at

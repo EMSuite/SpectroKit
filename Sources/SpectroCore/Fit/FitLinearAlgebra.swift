@@ -204,7 +204,7 @@ package nonisolated enum FitLinearAlgebra {
     /// every x, on `A.cols + 1` rows in place of `A.rows` (the last row holds the constant). R comes from the columns' scalar products (Cholesky), and those
     /// only from the rows where both columns are more than 0: a line and a spline reach over few channels, which makes this many times cheaper than a QR
     /// factorisation. It costs half the digits of a design with nearly equal columns; so `A`'s columns must have length 1, and nil comes back where
-    /// one of them is within 1e-4 of the others' span, or where nothing is saved.
+    /// one of them is within 1e-4 of the span of those before it, or where nothing is saved.
     package static func triangle(_ a: ColumnMatrix, _ y: [Double]) -> (a: ColumnMatrix, y: [Double])? {
         let m = a.rows, n = a.cols, k = n + 1
         precondition(y.count == m)

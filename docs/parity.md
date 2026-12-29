@@ -345,8 +345,9 @@ share of the background there (rms), against a line drawn through the channels e
 | under Mg Kα, 18 measured thin films with little or no Mg beside Al | 48 % | 5.6 % |
 | line places from 0.9 to 2 keV, spectra used while choosing | 24 % | 3.9 % |
 | the same, spectra held out | 17.5 % | 4.8 % |
-| Mg Kα in the simulated AlMgSi pools, noise-free, every element listed | +73 to +77 % | −9 to +2 % |
-| the matrix map of these, its little Ga not listed | +72 % | −14 % |
+| Mg Kα in four simulated Al alloy pools (L5, M_A, M_matrix, absorption-truth), noise-free, every element listed, energy axis locked | +73 to +77 % | −6 to +2 % |
+| the same with the axis refined, as a quantification runs unless told otherwise | +77 to +82 % | −4 to +4 % |
+| M_matrix with its little Ga not listed: axis locked, refined | +72, +77 % | −14, −12 % |
 | Ti Kα in the Al-free simulated spectrum (`eds-realistic-l-sim`, planted 3000) | 3594 | 2903 to 3149 in five noisy repeats, mean 3009 ± 115 |
 
 The files. The 18 films: Murchison and Murray (doi:10.5281/zenodo.18257968, six maps), a formose experiment (22163080, one), coated LiNbO₃ particles
@@ -355,20 +356,20 @@ Al and Ti standards at 20 kV (20925501) and coated titania at 10 kV (4986420). H
 
 What this does not show. The 18 films come from five data sets, the local line is itself a smooth curve, and no thin film of pure Al
 was tested; nor were SEM spectra below 10 kV; a bulk pure Al spectrum reads a false Mg of 8 % of the background there with the default, 85 % with the polynomial. A little Si above much Al stays
-10 to 11 % low (polynomial 14 to 17 %). A line that nobody listed is partly taken up by the smooth curve: of 3000 counts of Si left out, 35 %
+9 to 11 % low in the four pools (polynomial 11 to 14 %, every element listed). A line that nobody listed is partly taken up by the smooth curve: of 3000 counts of Si left out, 35 %
 in the channels of the line (one FWHM either side; polynomial 8 %). The unlisted-line check still names it, because it looks with the empirical continuum. The fit ends at 95 % of the beam energy, as Kramers' law is
-zero at the beam energy. With least squares in place of maximum likelihood the same background reads Mg 27 to 38 % too low: the two belong together.
-A fit with the energy axis refined takes 0.9 to 1.8 s where the polynomial takes 0.4 and the continuum with the Al edge 0.7 to 1.0 s; with the axis locked
-0.4 to 0.6 s against 0.05 s (3960 channels, one Linux core; the Mac is not measured yet).
+zero at the beam energy. With least squares in place of maximum likelihood the same background reads Mg 26 to 37 % too low with the
+axis locked and 3 to 17 % with it refined (every element listed): the two belong together.
+Over the six pools of `SmoothBackgroundTests` (3960 channels, one run each on a Linux machine) a fit takes 0.8 to 2.6 s with the energy axis refined, where the
+polynomial takes 0.3 to 0.7 s and the continuum with the Al edge 0.7 to 1.3 s; with the axis locked 0.4 to 1.4 s against 0.1 to 0.2 s. The Mac is not measured yet.
 Tests: `SmoothBackgroundTests`, `DefaultBackgroundTests`, `SpectroscopyFitRangeTests.testP1cTheDefaultFitReadsTiRight` and
 `testAForgottenLineGoesPartlyIntoTheBackground`.
 
 ## A weak line below a strong one: Mg beside Al
 
-On the simulated AlMgSi pools (Mg 0.6 at%, Al Kα about 300 times stronger, no noise) Mg Kα reads 9 % too low to 2 % too high with the default when every element in the pool is listed
-(14 % too low on the matrix map without its Ga).
-With exSpy's polynomial it reads 73 to 77 % too high, 59 to 64 % with a measured tail, and with the continuum split at the Al K edge
-16 to 43 % too low. χ²ᵣ of the whole fit hardly shows it, so those two backgrounds always warn about a quantified line within 4 FWHM below a line at least 50
+On the simulated AlMgSi pools (Mg 0.6 at%, Al Kα about 300 times stronger, no noise, energy axis locked) Mg Kα reads 6 % too low to 2 % too high with the default when every
+element in the pool is listed (14 % too low on the matrix map without its Ga). With exSpy's polynomial it reads 70 to 77 % too high, 59 to 64 % with
+a measured tail, and with the continuum split at the Al K edge 13 to 43 % too low, Ga listed or not. χ²ᵣ of the whole fit hardly shows it, so those two backgrounds always warn about a quantified line within 4 FWHM below a line at least 50
 times stronger. The default warns only where 6 % of the background under the line is more than the line's σ, and says how many counts that is.
 With a calibrated tail and the split continuum every pool is right to 5 % but the matrix map (-14 %): that pool holds a
 little Ga (138 counts of Lα at 1.10 keV), and with Ga in the fit it is right to 5 % too.
