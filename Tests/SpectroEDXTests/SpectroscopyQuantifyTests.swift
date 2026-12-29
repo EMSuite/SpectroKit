@@ -61,6 +61,10 @@ struct SpectroscopyQuantifyTests {
         #expect(PooledQuantifier.qualityText(label: "\u{03C7}\u{00B2}\u{1D63} (Pearson)", value: 3318.4) == "\u{03C7}\u{00B2}\u{1D63} 3318 (Pearson)")
         #expect(PooledQuantifier.qualityText(label: "reduced deviance", value: 1.024) == "reduced deviance 1.02")
         #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.024) == "\u{03C3} is counting statistics alone where reduced deviance is 1 or less; this fit is at 1.02")
+        // A line enlarged for the channels around it can stand below a whole fit under 1 (SpectroKit#169).
+        #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 0.98, listed: true)
+            == "\u{03C3} is counting statistics alone where reduced deviance is 1 or less and the line is not listed below; this fit is at 0.98")
+        #expect(!PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 5, listed: true).contains("listed"))
     }
 
     // MARK: - The pooled fit against truth
@@ -211,7 +215,11 @@ struct SpectroscopyQuantifyTests {
         var input = PooledQuantificationInput(counts: zip(mg, o).map { (a: Double, b: Double) -> UInt64 in UInt64((a + b + 100).rounded()) }, axis: axis, method: m, metadata: Self.veloxMetadata(from: image.metadata),
                                               regionName: "MgO", pixelCount: 1)
         let rule = try PooledQuantifier.run(input, tables: Self.tables)
-        #expect(rule.warnings.contains { $0.contains("with O as a gas") }, "\(rule.warnings) \(rule.footerLines)")
+        // The warning names the density it took, and does not say on which side the compound's lies: MgO is denser than the mean, CuO less dense (SpectroKit#172).
+        let warning = try #require(rule.warnings.first { $0.contains("with O as a gas") }, "\(rule.warnings) \(rule.footerLines)")
+        let density = try #require(warning.components(separatedBy: "took a density of ").last?.split(separator: " ").first.flatMap { Double($0) }, "\(warning)")
+        #expect(density > 0.2 && density < 1.738, "between the gas and the metal: \(warning)")
+        #expect(warning.contains("too small or too large") && warning.hasSuffix("Type the specimen's density"), "\(warning)")
         input.method.densityGPerCm3 = 3.58
         let typed = try PooledQuantifier.run(input, tables: Self.tables)
         #expect(!typed.warnings.contains { $0.contains("as a gas") }, "\(typed.warnings)")

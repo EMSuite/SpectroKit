@@ -109,6 +109,8 @@ public struct EELSModelResult: Sendable, Codable {
     public internal(set) var edgeBackgrounds: [[PowerLawParameters?]]? = nil
     /// Per-edge windows: whether each edge was stripped before the next (`EELSModelOptions.stripPrecedingEdges`).
     public internal(set) var strippedPrecedingEdges = false
+    /// Per-edge windows: the range the exponents were searched in; nil without them and in results saved before it was kept.
+    public internal(set) var exponentRange: ClosedRange<Double>? = nil
     fileprivate var signalRows: [Range<Int>] = []
 
     /// The background exponent r of one edge at one pixel; nil without per-edge windows or where the fit failed.
@@ -120,13 +122,17 @@ public struct EELSModelResult: Sendable, Codable {
     /// One sentence for each window (signal, background) in which an edge's model misses the counts by more than their noise at this pixel. To be shown with
     /// the numbers: the enlarged sigma takes the misfit as random from channel to channel (HyperSpy's rule), and a peak or a hidden edge the model lacks
     /// is not, so the intensity can be further off than it says. Raw counts only: on deconvolved or scaled data the test says nothing.
-    /// A last sentence where a background's exponent ended on a bound: the sigma then leaves the slope's error out.
+    /// One more sentence for each edge whose background's exponent ended on a bound: its sigma then leaves the slope's error out. Not for a background
+    /// window without counts, where there is no slope, and not for an edge without a sigma (after a stripped one).
     /// Empty also where nothing was tested: the joint fit, an edge after a stripped one, a result saved before the test existed (`signalMisfit` is nil).
     public func fitWarnings(pixel: Int) -> [String] {
         guard pixel >= 0, pixel < pixels.count else { return [] }
-        let bound = pixels[pixel].contains { $0.signalMisfit != nil } && pixel < exponentAtBound.count && exponentAtBound[pixel]
-            ? ["The background's exponent ended on the limit of its range for an edge: the \u{03C3} leaves the error of the slope out and can be far too small. "
-                + "Widen the background window"] : []
+        let bound = edges.indices.compactMap { g -> String? in
+            guard pixels[pixel][g].intensityStd != nil, let below = edgeBackgrounds?[pixel][g], below.a > 0, let range = exponentRange,
+                  EELSModelFit.endsOnBound(below.r, of: range) else { return nil }
+            return "\(edges[g].element) \(edges[g].subshell): the background's exponent ended on the limit of its range, so the \u{03C3} leaves the error of the slope "
+                + "out and can be far too small. Widen the background window"
+        }
         return zip(edges, pixels[pixel]).flatMap { edge, value -> [String] in
             [("signal", value.signalMisfit, value.signalChi2), ("background", value.backgroundMisfit, value.backgroundChi2)].compactMap { window, misfit, chi in
                 guard misfit == true, let chi else { return nil }
@@ -192,7 +198,7 @@ public struct EELSModelResult: Sendable, Codable {
 extension EELSModelResult {
     private enum CodingKeys: String, CodingKey {        // not `basis` and `signalRows`: only `modelCurve(pixel:)` reads them
         case nx, ny, edges, shells, pixels, backgrounds, exponentAtBound, residualSumOfSquares, windowEV, preEdgeWindowEV, convolved, methodName
-        case validation, edgeWindows, fitRangeEV, edgeBackgrounds, strippedPrecedingEdges
+        case validation, edgeWindows, fitRangeEV, edgeBackgrounds, strippedPrecedingEdges, exponentRange
     }
 
     public init(from decoder: any Decoder) throws {
@@ -208,7 +214,8 @@ extension EELSModelResult {
             edgeWindows: c.decodeIfPresent([EdgeWindows].self, forKey: .edgeWindows),
             fitRangeEV: c.decodeIfPresent([ClosedRange<Double>].self, forKey: .fitRangeEV),
             edgeBackgrounds: c.decodeIfPresent([[PowerLawParameters?]].self, forKey: .edgeBackgrounds),
-            strippedPrecedingEdges: c.decode(Bool.self, forKey: .strippedPrecedingEdges))
+            strippedPrecedingEdges: c.decode(Bool.self, forKey: .strippedPrecedingEdges),
+            exponentRange: c.decodeIfPresent(ClosedRange<Double>.self, forKey: .exponentRange))
         let count = pixels.count, m = edges.count
         // Every pixel has each edge, with an amount or the reason there is none.
         guard holdsImage(nx: nx, ny: ny, count: count), holdEdges(edges, shells: shells), backgrounds.count == count, exponentAtBound.count == count,
@@ -704,6 +711,7 @@ public enum EELSModelFit {
         result.fitRangeEV = sigRows.map { axis.energy(ofChannel: $0.lowerBound) ... axis.energy(ofChannel: $0.upperBound - 1) }
         result.edgeBackgrounds = perEdge
         result.strippedPrecedingEdges = options.stripPrecedingEdges
+        result.exponentRange = range
         result.signalRows = sigRows
         return result
     }
@@ -849,7 +857,12 @@ public enum EELSModelFit {
         }
         // the best evaluation seen is the answer (the grid or a Brent point, whichever fit better)
         guard let result = best else { return PixelFit(failure: .fitFailed) }
-        let atBound = abs(result.r - lo) < 1e-6 * max(1, abs(lo)) + 1e-9 || abs(result.r - hi) < 1e-6 * max(1, abs(hi)) + 1e-9
-        return PixelFit(a: result.coefficients[0], r: result.r, rss: result.rss, intensities: Array(result.coefficients.dropFirst()), atBound: atBound)
+        return PixelFit(a: result.coefficients[0], r: result.r, rss: result.rss, intensities: Array(result.coefficients.dropFirst()),
+                        atBound: endsOnBound(result.r, of: range))
+    }
+
+    /// Whether a fitted exponent lies on a bound of the range it was searched in.
+    static func endsOnBound(_ r: Double, of range: ClosedRange<Double>) -> Bool {
+        [range.lowerBound, range.upperBound].contains { abs(r - $0) < 1e-6 * max(1, abs($0)) + 1e-9 }
     }
 }
