@@ -166,7 +166,8 @@ print("t/lambda = \(pixel.tOverLambda!) +- \(pixel.sigmaCounting!) (planted 0.5,
 
 `EELSThickness.logRatio` also takes `.estimated()` (exSpy's inflexion rule with SciPy's LAPACK polynomial fit and deterministic first-index ties), a per-pixel threshold, a separate zero-loss
 spectrum image and a mean free path (`MeanFreePathSource`) for an absolute thickness in nm; `EELSEdgeQuantification.ratioMethod`
-gives the C K areal density. Read the doc comments for what each leaves out.
+gives the C K areal density. A camera that adds a constant to every channel makes a specimen look thicker; `darkLevel:` takes
+it off, in counts a channel. Read the doc comments for what each leaves out.
 
 Example output (the planted 0.5 minus the plasmon tail's few counts below the threshold):
 

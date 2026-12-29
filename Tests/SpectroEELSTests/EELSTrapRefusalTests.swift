@@ -13,8 +13,10 @@ import SpectroEELS
 struct EELSTrapRefusalTests {
 
     @Test func aWindowThatIsNotANumberOrFarPastTheAxisHasNoChannelOrIsClamped() {
+        #if !DEBUG   // the standard library itself stops a debug build at such a range, and with it the whole test process
         let nan = ClosedRange<Double>(uncheckedBounds: (lower: .nan, upper: .nan))
         #expect(EdgeWindows.rows(nan, offset: 0, scale: 1, size: 10).isEmpty)
+        #endif
         #expect(EdgeWindows.rows(0...5, offset: 0, scale: .nan, size: 10).isEmpty)
         #expect(EdgeWindows.rows(-1e300...1e300, offset: 0, scale: 1, size: 10) == 0..<10)
         #expect(EdgeWindows.rows(2...4, offset: 0, scale: 1, size: 10) == 2..<5)
