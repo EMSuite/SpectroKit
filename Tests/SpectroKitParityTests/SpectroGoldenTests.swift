@@ -33,6 +33,9 @@
 //  New lines `absorptionDensity = nil` and `fitRange.beamReachKeV`; new words of the warning about a bad fit, and with it the CSV hashes. Carried over from Linux
 //  the same way.
 //
+//  29 Dec 2026 (the strongest line as reference, SpectroKit#161): the scenarios keep the rule they were recorded with (Al), and not one number
+//  moved. New lines `referenceRule = nil`, nine in four files, put in by hand after a run on Linux with and without the change.
+//
 
 import Testing
 import Foundation

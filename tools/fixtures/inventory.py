@@ -24,6 +24,7 @@ RULES = [
     (r"SpectroEDXTests/Fixtures/eds-weakline-sim\.json", "tools/edx-sim/weakline_sim.py", ""),
     (r"SpectroEDXTests/Fixtures/eds-absorption-truth\.json", "tools/edx-sim/absorption_truth_sim.py", ""),
     (r"SpectroEDXTests/Fixtures/eds-realistic-l-sim\.json", "tools/edx-sim/realistic_l_sim.py", ""),
+    (r"SpectroEDXTests/Fixtures/eds-specimens-sim\.json", "tools/edx-sim/specimens_sim.py", ""),
     (r"SpectroEDXTests/Fixtures/eds-unlisted-sim\.json", "tools/edx-sim/unlisted_sim.py", ""),
     (r"SpectroEDXTests/Fixtures/eds-dead-layer-truth\.json", "tools/edx-sim/dead_layer_sim.py", ""),
     (r"SpectroEDXTests/Fixtures/edx-demo-pools\.json", "tools/edx-sim/demo_pools.py", ""),
