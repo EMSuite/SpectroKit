@@ -1,3 +1,5 @@
+// The CI script runs on the Mac; `Process` does not exist on iPad.
+#if os(macOS)
 import Foundation
 import Testing
 
@@ -32,3 +34,4 @@ struct CIScriptTests {
         #expect(try run("/bin/zsh", script: "set -uo pipefail\n" + inventory + "[[ $built == *SpectroCore* ]]", in: temp) == 0)
     }
 }
+#endif
