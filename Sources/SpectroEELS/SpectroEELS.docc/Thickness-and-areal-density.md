@@ -4,7 +4,7 @@ Measure t/λ from a low-loss spectrum image, then the areal density of an edge f
 
 ## Overview
 
-Two measurements, two entry points. ``EELSThickness/logRatio(_:threshold:zeroLoss:meanFreePath:cancelled:progress:)`` gives t/λ
+Two measurements, two entry points. ``EELSThickness/logRatio(_:threshold:zeroLoss:meanFreePath:darkLevel:cancelled:progress:)`` gives t/λ
 per pixel as ln(I_t / I₀). ``EELSEdgeQuantification/ratioMethod(coreLoss:edge:microscope:lowLoss:backgroundWindowEV:edgeOnsetEV:integrationWidthEV:coreLossToLowLossDose:cancelled:)``
 gives the areal density n in atoms per nm². Both follow exSpy 7185a4d1, the pinned reference; both report `validation: "none"`.
 
@@ -27,6 +27,9 @@ The threshold cuts I₀, the zero-loss sum, and it is the choice that matters mo
   derivative. On noisy data it is not stable, because one noisy pixel can set the tolerance for every pixel; use a fixed value.
 - ``ThresholdRule/fixed(_:)`` is one threshold in eV for every pixel. `.fixed(3)` is 3.0 eV.
 - ``ThresholdRule/perPixel(_:)`` is one threshold per pixel, row-major; NaN marks a pixel with none.
+
+A level that the detector adds to every channel counts into I_t far more often than into I₀, so it reads as thickness. `darkLevel:` takes it off
+both sums, in stored counts a channel; take it from a stretch of channels where no electron can arrive, such as the far side of the zero-loss peak.
 
 Read a pixel with `map[x, y]`. A pixel the method cannot answer has `nil` values and a reason, not a throw:
 

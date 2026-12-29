@@ -29,4 +29,6 @@ public nonisolated enum EELSThicknessError: Error, Equatable, Sendable {
     case zeroLossShapeMismatch(expectedNx: Int, expectedNy: Int, gotNx: Int, gotNy: Int)
     /// A mean free path source with a non-finite or non-positive number, or one the model cannot evaluate.
     case invalidMeanFreePath(String)
+    /// The dark level cannot be taken off: it is NaN, infinite or too large to add up, or I_0 comes from a separate zero-loss image, whose own level nobody stated.
+    case invalidDarkLevel(String)
 }

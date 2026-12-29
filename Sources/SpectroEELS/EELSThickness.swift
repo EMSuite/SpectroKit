@@ -22,6 +22,10 @@ public nonisolated enum EELSThickness {
     ///   - zeroLoss: a zero-loss spectrum image with the same `nx`, `ny` (any channel count: only its sum per pixel is used, so its counts
     ///     must be on the same scale as `image`'s). I_0 is that sum.
     ///   - meanFreePath: the λ source for `thicknessNM`; nil gives t/λ only.
+    ///   - darkLevel: what the detector adds to every channel of every pixel, in stored counts a channel, taken off as each spectrum is read
+    ///     (exSpy: `estimate_thickness` on `s - level`; the image itself stays as it is). A level left in counts into I_t channel by channel and
+    ///     reads as thickness. It comes off before the estimated rule looks for its threshold, too. The error of t/λ takes a level above 0 as
+    ///     counted (dark current), see `ThicknessPixel.sigmaCounting`. Not with `zeroLoss`: that image has a level of its own, so take both off before.
     ///   - cancelled: asked once per block of pixels; true throws `SpectroCancelled` and nothing is kept.
     ///   - progress: fraction 0...1, monotone, ends at 1.
     /// - Throws: `EELSThicknessError` for inputs the method cannot start from; a pixel it cannot answer is a nil with a reason, not a throw.
@@ -30,12 +34,17 @@ public nonisolated enum EELSThickness {
         threshold: ThresholdRule = .estimated(),
         zeroLoss: LowLossSpectrumImage? = nil,
         meanFreePath: MeanFreePathSource? = nil,
+        darkLevel: Double = 0,
         cancelled: @Sendable () -> Bool = SpectroCancellation.task,
         progress: (@Sendable (Double) -> Void)? = nil
     ) throws -> ThicknessMap {
         let nx = image.nx, ny = image.ny, nch = image.channels, np = image.pixelCount
         if let z = zeroLoss, z.nx != nx || z.ny != ny {
             throw EELSThicknessError.zeroLossShapeMismatch(expectedNx: nx, expectedNy: ny, gotNx: z.nx, gotNy: z.ny)
+        }
+        guard (darkLevel * Double(nch)).isFinite else { throw EELSThicknessError.invalidDarkLevel("it is not a finite number, or too large to add up") }
+        guard darkLevel == 0 || zeroLoss == nil else {
+            throw EELSThicknessError.invalidDarkLevel("I_0 comes from a separate zero-loss image, which has a dark level of its own")
         }
         let lambda = try meanFreePath.map { try InelasticMeanFreePath.resolve($0) }
         let axis = try EELSAxis(offset: image.energyOffsetEV, scale: image.energyScaleEV, size: nch)
@@ -64,7 +73,7 @@ public nonisolated enum EELSThickness {
                 let found = try ElasticThreshold.estimate(
                     stored: image.storedCounts, pixelCount: np, navigationWidth: image.nx, channels: nch, axis: axis, window: window,
                     start: start, windowLength: windowLength, polynomialOrder: polynomialOrder, tolerance: tolerance,
-                    cancelled: cancelled, progress: progress.map { p in { @Sendable f in p(0.5 * f) } })
+                    darkLevel: darkLevel, cancelled: cancelled, progress: progress.map { p in { @Sendable f in p(0.5 * f) } })
                 estimatedTolerance = found.tolerance
                 progressBase = 0.5
                 route = .perPixel(energies: found.thresholdEV, unavailableForNaN: .noInflexionFound)
@@ -89,6 +98,7 @@ public nonisolated enum EELSThickness {
                         progress?(progressBase + (1 - progressBase) * Double(p) / Double(np))
                     }
                     counts.copy(start: p * nch, count: nch, into: rowBuffer.baseAddress!)
+                    if darkLevel != 0 { for c in 0..<nch { rowBuffer[c] -= darkLevel } }
                     let row = UnsafePointer(rowBuffer.baseAddress!)
                     let iTotal = NumpySum.pairwise(row, count: nch)
                     var centre = 0
@@ -131,10 +141,9 @@ public nonisolated enum EELSThickness {
                             t = ratio
                             if case .zeroLossSpectrum = route {
                                 sigmaWhy = .zeroLossFromSeparateSpectrum
-                            } else if iTotal >= i0v {
-                                sigma = (1 / i0v - 1 / iTotal).squareRoot()
                             } else {
-                                sigmaWhy = .totalBelowZeroLoss
+                                sigma = countingSigma(i0: i0v, iTotal: iTotal, darkLevel: darkLevel, below: thetaChannel ?? 0, channels: nch)
+                                if sigma == nil { sigmaWhy = .totalBelowZeroLoss }
                             }
                             if let lambdaNM {
                                 // exSpy: t_over_lambda *= correction (with a density), then s.data *= mean_free_path (:828, :850).
@@ -153,6 +162,20 @@ public nonisolated enum EELSThickness {
         progress?(1)
         return ThicknessMap(nx: nx, ny: ny, pixels: pixels, method: methodName, zeroLoss: zeroLossSource,
                             meanFreePath: meanFreePath, meanFreePathNM: lambdaNM, angularCorrection: correction,
-                            estimatedTolerance: estimatedTolerance, validation: "none")
+                            estimatedTolerance: estimatedTolerance, darkLevel: darkLevel, validation: "none")
+    }
+
+    /// The counting error of t/λ = ln(X / Y), X = `iTotal` and Y = `i0` after the level, both above 0. The counts that scatter are the recorded ones,
+    /// level included: A below the threshold (part of both sums) and B above it (part of X alone), so Var = A (1/X - 1/Y)² + B / X². Without a level
+    /// A = Y and B = X - Y, and that is 1/Y - 1/X. A level below 0 puts back what a dark reference took too much: the stored counts are then fewer than
+    /// were counted, so A = Y and B = X - Y stand again. nil where B is negative: no counts are. On a level X < Y is
+    /// no reason for nil: the noise does that in half of the places without a specimen.
+    private static func countingSigma(i0: Double, iTotal: Double, darkLevel: Double, below: Int, channels: Int) -> Double? {
+        guard darkLevel > 0 else { return iTotal >= i0 ? (1 / i0 - 1 / iTotal).squareRoot() : nil }
+        let recordedBelow = i0 + darkLevel * Double(below)
+        let recordedAbove = (iTotal - i0) + darkLevel * Double(channels - below)
+        guard recordedAbove >= 0 else { return nil }
+        let both = 1 / iTotal - 1 / i0
+        return (recordedBelow * both * both + recordedAbove / (iTotal * iTotal)).squareRoot()
     }
 }

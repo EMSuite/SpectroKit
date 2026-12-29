@@ -16,7 +16,7 @@ Live:
   (`EDSWindowPath`: the lines `add_lines()` picks at a beam energy, integration and background windows, line intensities, the
   acquisition conditions with exSpy's defaults and their take-off angle, Cliff-Lorimer with the single-line rule named), on the app's
   TM002 bundles.
-- **EELS**: t/lambda thickness, zero-loss alignment, power-law extrapolation, Fourier-log, Fourier-ratio and Richardson-Lucy
+- **EELS**: t/lambda thickness (a dark level can be taken off), zero-loss alignment, power-law extrapolation, Fourier-log, Fourier-ratio and Richardson-Lucy
   deconvolution, the edge model fit (joint, or per-edge windows with a 1σ per edge intensity) on 383 bundled K, L and M edges, the MLLS
   fit, composition in at% and wt% for every element with an edge, region sums; suggested edges (`EELSEdgeProposer`) and
   exSpy's edge look-up (`EELSEdgeTable`); the cross sections' own uncertainty with its source (`EELSCrossSectionUncertainty`).

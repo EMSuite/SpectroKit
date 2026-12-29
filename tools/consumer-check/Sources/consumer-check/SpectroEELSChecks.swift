@@ -259,6 +259,14 @@ func spectroEELSChecks(_ r: inout Report, _ eelsFixtures: URL) throws {
     refusesCase("invalidMeanFreePath", { if case .invalidMeanFreePath(let why) = $0 { !why.isEmpty } else { false } }) {
         _ = try EELSThickness.logRatio(line, threshold: .fixed(2.5), meanFreePath: .given(-1))
     }
+    refusesCase("invalidDarkLevel", { if case .invalidDarkLevel(let why) = $0 { !why.isEmpty } else { false } }) {
+        _ = try EELSThickness.logRatio(line, threshold: .fixed(2.5), darkLevel: .nan)
+    }
+    let raised = try EELSThickness.logRatio(try LowLossSpectrumImage(nx: 1, ny: 1, channels: 8, counts: counts.map { $0 + 4 }, energyOffsetEV: -2, energyScaleEV: 1),
+                                            threshold: .fixed(1), darkLevel: 4)
+    let plain = try EELSThickness.logRatio(try LowLossSpectrumImage(nx: 1, ny: 1, channels: 8, counts: counts, energyOffsetEV: -2, energyScaleEV: 1), threshold: .fixed(1))
+    r.check("darkLevel: 4 more counts in every channel come off again, and the map says so",
+            raised[0, 0].tOverLambda == plain[0, 0].tOverLambda && raised.darkLevel == 4 && plain.darkLevel == 0)
     r.check("EELSThicknessError: Equatable distinguishes cases", EELSThicknessError.invalidTolerance(1) != .invalidTolerance(2)
             && EELSThicknessError.invalidTolerance(1) != .invalidFixedThreshold(1))
     var cancelledCalls = 0

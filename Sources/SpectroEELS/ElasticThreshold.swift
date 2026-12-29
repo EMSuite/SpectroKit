@@ -67,10 +67,12 @@ package nonisolated enum ElasticThreshold {
 
     /// `estimate` on the counts at their own precision: only the search window's channels are widened, a pixel at a time, into one buffer of
     /// `pixelCount` x window (a few percent of the cube), never the whole cube (SpectroKit#94). The same numbers: the rows hold the same values.
+    /// `darkLevel` comes off every channel first, as exSpy sees `s - level`: a derivative knows no constant, but its last digits do, and where
+    /// whole counts tie they pick the channel.
     package static func estimate(
         stored: EELSCounts, pixelCount: Int, navigationWidth nx: Int, channels nch: Int, axis: EELSAxis,
         window: Double, start: Double, windowLength: Int, polynomialOrder: Int, tolerance userTolerance: Double?,
-        coefficientsOverride: [Double]? = nil,
+        darkLevel: Double = 0, coefficientsOverride: [Double]? = nil,
         cancelled: @Sendable () -> Bool, progress: (@Sendable (Double) -> Void)?
     ) throws -> EstimatedThresholds {
         // The refusals first, in the same order as below, so a bad request is refused before anything is copied.
@@ -84,6 +86,7 @@ package nonisolated enum ElasticThreshold {
         var windowed = [Double](repeating: 0, count: pixelCount * length)
         windowed.withUnsafeMutableBufferPointer { w in
             for p in 0..<pixelCount { stored.copy(start: p * nch + i1, count: length, into: w.baseAddress! + p * length) }
+            if darkLevel != 0 { for i in w.indices { w[i] -= darkLevel } }
         }
         return try windowed.withUnsafeBufferPointer { w in
             try estimate(counts: w, pixelCount: pixelCount, navigationWidth: nx, channels: length, axis: axis, window: window, start: start,
