@@ -14,9 +14,11 @@ struct PolicyNamingTests {
     // MARK: Finding 1, QuantificationPolicy.footerLine
 
     @Test func testFooterNamesANilFieldAndWritesArraysAndBoolsOnOneLine() throws {
-        // A field changed to nil is named (the encoder leaves a nil key out, which the first version took for "unchanged").
-        let nilRef = QuantificationPolicy(abundance: AbundancePolicy(fallbackReference: nil))
-        #expect(nilRef.footerLine == "policy (non-default): abundance.fallbackReference = nil")
+        // A field that is nil by default is named when it is set, and one side's absent key reads `nil` (the encoder leaves a nil key out,
+        // which the first version took for "unchanged").
+        let alRef = QuantificationPolicy(abundance: AbundancePolicy(fallbackReference: "Al"))
+        #expect(alRef.footerLine == "policy (non-default): abundance.fallbackReference = Al")
+        #expect(PolicyDifference.paths(["a": 1], ["a": 1, "b": "Al"]).map { "\($0.path) = \($0.value)" } == ["b = nil"])
         // An array is `[5, 4]` on one line; a Bool is true / false.
         let odd = QuantificationPolicy(fit: FitPolicy(continuumOrders: [5, 4], continuumNonNegative: false, escapePeaks: false))
         let line = odd.footerLine ?? ""

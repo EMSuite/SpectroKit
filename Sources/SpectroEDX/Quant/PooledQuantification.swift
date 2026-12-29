@@ -501,12 +501,12 @@ public nonisolated enum PooledQuantifier {
             rows.append(row)
         }
 
-        // The k-free ratio: area / reference area (shown above at%, and independent of k). Reference: kReference, else Al when
-        // it is quantified and measured, else the largest area.
+        // The k-free ratio: area / reference area (shown above at%, and independent of k). Reference: kReference, else the
+        // policy's element when it is quantified and measured, else the largest area. A method recorded before #161 has no rule: Al first.
         let valid = rows.indices.filter { rows[$0].failure == nil && rows[$0].net > 0 }
         var referenceIndex: Int?
         if let r = method.kReference, let i = rows.indices.first(where: { rows[$0].element == r && valid.contains($0) }) { referenceIndex = i }
-        else if let fallback = policy.abundance.fallbackReference,
+        else if let fallback = policy.abundance.fallbackReference ?? (method.referenceRule == nil ? "Al" : nil),
                 let al = rows.indices.first(where: { rows[$0].element == fallback && valid.contains($0) }) { referenceIndex = al }
         else { referenceIndex = valid.max { rows[$0].net < rows[$1].net } }
         if let ri = referenceIndex, let gr = groupIndex[ri] {
