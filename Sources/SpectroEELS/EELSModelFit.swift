@@ -89,7 +89,7 @@ public struct EELSModelResult: Sendable, Codable {
     public let pixels: [[EdgeIntensityPixel]]
     /// The fitted power law per pixel (A in exSpy's units: per eV, so a channel holds A x E^-r x channel width); nil where the fit failed.
     public let backgrounds: [PowerLawParameters?]
-    /// True where the exponent ended on a bound of `exponentRange`.
+    /// True where an exponent ended on a bound of `exponentRange`, whichever edge's it is: `exponentAtBound(pixel:edge:)` names the edge.
     public let exponentAtBound: [Bool]
     /// The sum of squared residuals over the fit window, per pixel.
     public let residualSumOfSquares: [Double?]
@@ -119,30 +119,52 @@ public struct EELSModelResult: Sendable, Codable {
         return eb[pixel][edge]?.r
     }
 
-    /// One sentence for each window (signal, background) in which an edge's model misses the counts by more than their noise at this pixel. To be shown with
-    /// the numbers: the enlarged sigma takes the misfit as random from channel to channel (HyperSpy's rule), and a peak or a hidden edge the model lacks
-    /// is not, so the intensity can be further off than it says. Raw counts only: on deconvolved or scaled data the test says nothing.
-    /// One more sentence for each edge whose background's exponent ended on a bound: its sigma then leaves the slope's error out. Not for a background
-    /// window without counts, where there is no slope, and not for an edge without a sigma (after a stripped one).
-    /// Empty also where nothing was tested: the joint fit, an edge after a stripped one, a result saved before the test existed (`signalMisfit` is nil).
-    public func fitWarnings(pixel: Int) -> [String] {
-        guard pixel >= 0, pixel < pixels.count else { return [] }
-        let bound = edges.indices.compactMap { g -> String? in
-            guard pixels[pixel][g].intensityStd != nil, let below = edgeBackgrounds?[pixel][g], below.a > 0, let range = exponentRange,
-                  EELSModelFit.endsOnBound(below.r, of: range) else { return nil }
-            return "\(edges[g].element) \(edges[g].subshell): the background's exponent ended on the limit of its range, so the \u{03C3} leaves the error of the slope "
-                + "out and can be far too small. Widen the background window"
+    /// Whether the background's exponent of one edge at one pixel ended on a bound of the range it was searched in. False where the background came out empty,
+    /// which has no slope. The joint fit has one background for all its edges and gives each the same answer; so does a result saved before `exponentRange` was kept.
+    public func exponentAtBound(pixel: Int, edge: Int) -> Bool {
+        guard pixels.indices.contains(pixel), edges.indices.contains(edge), exponentAtBound.indices.contains(pixel), exponentAtBound[pixel] else { return false }
+        guard let own = edgeBackgrounds.map({ $0[pixel][edge] }) ?? backgrounds[pixel], own.a > 0 else { return false }
+        guard edgeBackgrounds != nil, let range = exponentRange else { return true }
+        return EELSModelFit.endsOnBound(own.r, of: range)
+    }
+
+    /// What has to be said about one edge's intensity at one pixel, a sentence each, to be shown with the number:
+    /// - that the model misses the counts of the signal window, the background window or both by more than their noise. The enlarged sigma takes the misfit
+    ///   as random from channel to channel (HyperSpy's rule), and a peak or a hidden edge the model lacks is not, so the intensity can be further off than it
+    ///   says. `rawCounts: false`, for a deconvolved or scaled spectrum, leaves this sentence out: the test takes the counts' own noise.
+    /// - that the background's exponent ended on a bound: the sigma then leaves the slope's error out.
+    /// - that the background came out empty under an edge that did not: nothing was taken off, and the sigma holds no error for it.
+    /// Empty where there is no sigma to speak of: the joint fit, an edge after a stripped one, a pixel without counts. A result saved before the test
+    /// existed (`signalMisfit` is nil) has no sentence of the first kind.
+    public func fitWarnings(pixel: Int, edge: Int, rawCounts: Bool = true) -> [String] {
+        guard pixels.indices.contains(pixel), edges.indices.contains(edge), pixels[pixel][edge].intensityStd != nil else { return [] }
+        let value = pixels[pixel][edge], name = "\(edges[edge].element) \(edges[edge].subshell)"
+        var out: [String] = []
+        let missed = [("signal", value.signalMisfit, value.signalChi2), ("background", value.backgroundMisfit, value.backgroundChi2)].compactMap { window, misfit, chi -> (window: String, size: String, chi: Float)? in
+            guard rawCounts, misfit == true, let chi else { return nil }
+            return ("in the \(window) window", chi < 1.5 ? "little in each channel, but over many together"
+                : "\u{03C7}\u{00B2}/dof " + String(format: chi >= 1e5 ? "%.1e" : chi >= 10 ? "%.0f" : "%.1f", chi), chi)
         }
-        return zip(edges, pixels[pixel]).flatMap { edge, value -> [String] in
-            [("signal", value.signalMisfit, value.signalChi2), ("background", value.backgroundMisfit, value.backgroundChi2)].compactMap { window, misfit, chi in
-                guard misfit == true, let chi else { return nil }
-                let size = chi < 1.5 ? "little in each channel, but over many together"
-                    : "\u{03C7}\u{00B2}/dof " + String(format: chi >= 1e5 ? "%.1e" : chi >= 10 ? "%.0f" : "%.1f", chi)
-                return "\(edge.element) \(edge.subshell): the fit misses the counts in the \(window) window by more than their noise (\(size)). "
-                    + (chi >= 1.1 ? "The \u{03C3} was enlarged for it, but the value can be off by more. " : "The \u{03C3} does not hold this: the value can be off by more. ")
-                    + "Look for a missing edge or peak, or move the windows"
-            }
-        } + bound
+        if !missed.isEmpty {
+            let windows = missed.count == 1 ? "\(missed[0].window) by more than their noise (\(missed[0].size))"
+                : missed.map { "\($0.window) (\($0.size))" }.joined(separator: " and ") + " by more than their noise"
+            out.append("\(name): the fit misses the counts \(windows). "
+                + (missed.contains { $0.chi >= 1.1 } ? "The \u{03C3} was enlarged for it, but the value can be off by more. " : "The \u{03C3} does not hold this: the value can be off by more. ")
+                + "Look for a missing edge or peak, or move the windows")
+        }
+        if exponentAtBound(pixel: pixel, edge: edge) {
+            out.append("\(name): the background's exponent ended on the limit of its range, so the \u{03C3} leaves the error of the slope "
+                + "out and can be far too small. Widen the background window")
+        } else if let below = edgeBackgrounds?[pixel][edge], below.a <= 0, (value.intensity ?? 0) > 0 {
+            out.append("\(name): its background window holds no counts above zero, so no background was taken off, and the \u{03C3} leaves that out. "
+                + "Widen the background window, or add up more pixels")
+        }
+        return out
+    }
+
+    /// The sentences of every edge at one pixel, in the order of `edges` (`fitWarnings(pixel:edge:rawCounts:)`).
+    public func fitWarnings(pixel: Int, rawCounts: Bool = true) -> [String] {
+        edges.indices.flatMap { fitWarnings(pixel: pixel, edge: $0, rawCounts: rawCounts) }
     }
 
     /// exSpy's `quantify()` text for one pixel's masters: `Elem.\tIntensity`, element symbols (and `Element_Shell` where one element has several

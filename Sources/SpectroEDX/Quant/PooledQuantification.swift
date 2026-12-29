@@ -444,6 +444,7 @@ public nonisolated enum PooledQuantifier {
         }
 
         let isML = method.estimator == .poissonMaximumLikelihood
+        let rightFit = isML ? rightDeviance(fit) : 1
         // Rows: one per quantified element, on its K alpha group when the fitted range supports it (WP3c), else on its
         // highest-energy supported group, named in the row; with no supported group, on K alpha (or the first) to say so.
         let quantified = method.elements.filter { $0.role == .quantify }.map(\.symbol)
@@ -469,7 +470,7 @@ public nonisolated enum PooledQuantifier {
                                       energy(k), fitRange.rangeText)
             }
             row.supported = fit.supported[g]; row.atBound = fit.atBound[g]
-            row.misfitFactor = misfitFactor(fit, group: g, quality: isML ? fit.reducedDeviance : fit.pearsonReducedChiSquared, axis: axis,
+            row.misfitFactor = misfitFactor(fit, group: g, quality: isML ? fit.reducedDeviance / rightFit : fit.pearsonReducedChiSquared, axis: axis,
                                             resolutionMnKaEV: fitSettings.resolutionMnKaEV)
             row.net = fit.values[g]; row.sigma = fit.sigma(at: g) * row.misfitFactor
             if !fit.supported[g] { row.failure = "\(fit.groupIDs[g]) has no support in the fitted range" }
@@ -542,7 +543,7 @@ public nonisolated enum PooledQuantifier {
         // WP3b F3's wording item (D5: list x range x estimator moved Ti by ~ +-20 % against a counting sigma of ~4 %).
         footer.append(sigmaScopeLine)
         let enlarged = misfitLine(rows, label: qualityLabel)
-        footer.append(sigmaFitLine(label: qualityLabel, value: quality, listed: enlarged != nil))   // the fit's own misfit, stated beside the scope (no bar, no colour)
+        footer.append(sigmaFitLine(label: qualityLabel, value: quality, listed: enlarged != nil, rightFit: rightFit))   // the fit's own misfit, stated beside the scope (no bar, no colour)
         if let enlarged { footer.append(enlarged) }
         warnings += misfitWarnings(rows) + weakNeighbourWarnings(rows: rows, fit: fit, policy: policy.fit)
         if let k = kSet {
@@ -600,11 +601,13 @@ public nonisolated enum PooledQuantifier {
     }
 
     /// "\u{03C3} is counting statistics alone where \u{03C7}\u{00B2}\u{1D63} is 1 or less; this fit is at 54.8 (Pearson)": when a sigma holds more, and what this fit is.
-    /// `listed`: the next line of the footer lists enlarged errors. In a whole fit at 1 or less those are lines enlarged for the channels around them, so the
-    /// sentence leaves them out.
-    package static func sigmaFitLine(label: String, value: Double, listed: Bool = false) -> String {
-        let (name, suffix) = qualityParts(label)
-        return "\u{03C3} is counting statistics alone where \(name) is 1 or less\(listed && value <= 1 ? " and the line is not listed below" : ""); this fit is at \(formattedQuality(value))\(suffix)"
+    /// `listed`: the next line of the footer lists enlarged errors. In a whole fit that needs none those are lines enlarged for the channels around them, so
+    /// the sentence leaves them out. `rightFit`: what a right fit has instead of 1 (`rightDeviance`). The numbers are compared as they are shown.
+    package static func sigmaFitLine(label: String, value: Double, listed: Bool = false, rightFit: Double = 1) -> String {
+        let (name, suffix) = qualityParts(label), shown = formattedQuality(value), limit = formattedQuality(rightFit)
+        let counts = limit == "1.00" ? "1 or less" : "\(limit) or less, what a right fit has at so few counts"
+        let within = (Double(shown) ?? .infinity) <= (Double(limit) ?? 1)
+        return "\u{03C3} is counting statistics alone where \(name) is \(counts)\(listed && within ? " and the line is not listed below" : ""); this fit is at \(shown)\(suffix)"
     }
 
     private static func qualityParts(_ label: String) -> (name: String, suffix: String) {
@@ -620,8 +623,17 @@ public nonisolated enum PooledQuantifier {
 
     // MARK: Errors that grow with a bad fit
 
-    /// What a line's counting sigma is multiplied by: the square root of the reduced chi-squared (the reduced deviance for the maximum-likelihood fit)
-    /// where that is above 1. HyperSpy does this for every parameter of a least-squares fit (`BaseModel._calculate_parameter_std`,
+    /// The reduced deviance a right maximum-likelihood fit of these counts has, never below 1: the mean over the channels of what each adds
+    /// (`PoissonMLFit.expectedDeviance`). A channel with one or two counts adds 1.15, and a whole weak spectrum can
+    /// come to 1.1: a good fit is not to be called bad for that.
+    package static func rightDeviance(_ fit: EDSFitResult) -> Double {
+        guard !fit.model.isEmpty else { return 1 }
+        let mean = fit.model.reduce(0) { $0 + PoissonMLFit.expectedDeviance($1) } / Double(fit.model.count)
+        return mean.isFinite ? max(mean, 1) : 1
+    }
+
+    /// What a line's counting sigma is multiplied by: the square root of `quality` where that is above 1. `quality` is the reduced chi-squared, and for the
+    /// maximum-likelihood fit the reduced deviance over that of a right fit (`rightDeviance`). HyperSpy does this for every parameter of a least-squares fit (`BaseModel._calculate_parameter_std`,
     /// `_calculate_covariance`: variance = covariance x RSS / (n - p)), not for its Poisson maximum-likelihood fit, where the deviance is this kit's
     /// choice. Two departures: a chi-squared below 1 does not shrink the sigma, as the
     /// Poisson variance of the counts is known here; and the channels around the line (1.5 FWHM either side) are also looked at by themselves,
@@ -646,7 +658,7 @@ public nonisolated enum PooledQuantifier {
         guard !grown.isEmpty else { return nil }
         let factors = grown.map { "\($0.element) \u{00D7}\(String(format: $0.misfitFactor >= 10 ? "%.0f" : "%.1f", $0.misfitFactor))" }.joined(separator: ", ")
         return "\u{03C3} enlarged where the fit is bad: \(factors) "
-            + "(\(label.hasSuffix(" (Pearson)") ? "\u{221A}\u{03C7}\u{00B2}\u{1D63} of the whole fit, as HyperSpy does" : "the root of the whole fit's reduced deviance"), "
+            + "(\(label.hasSuffix(" (Pearson)") ? "\u{221A}\u{03C7}\u{00B2}\u{1D63} of the whole fit, as HyperSpy does" : "the root of the whole fit's reduced deviance over that of a right fit"), "
             + "or \u{221A}\u{03C7}\u{00B2}\u{1D63} of the channels around the line where that is larger)"
     }
 

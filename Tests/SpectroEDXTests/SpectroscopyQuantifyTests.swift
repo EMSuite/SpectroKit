@@ -65,6 +65,13 @@ struct SpectroscopyQuantifyTests {
         #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 0.98, listed: true)
             == "\u{03C3} is counting statistics alone where reduced deviance is 1 or less and the line is not listed below; this fit is at 0.98")
         #expect(!PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 5, listed: true).contains("listed"))
+        // Compared as it is shown: 1.004 reads 1.00.
+        #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.004, listed: true).contains("not listed below; this fit is at 1.00"))
+        #expect(!PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.006, listed: true).contains("listed"))
+        // At few counts a right fit has more than 1.
+        #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.13, rightFit: 1.146)
+            == "\u{03C3} is counting statistics alone where reduced deviance is 1.15 or less, what a right fit has at so few counts; this fit is at 1.13")
+        #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.13, listed: true, rightFit: 1.146).contains("so few counts and the line is not listed below"))
     }
 
     // MARK: - The pooled fit against truth
@@ -209,22 +216,25 @@ struct SpectroscopyQuantifyTests {
                 return height * exp(-0.5 * z * z)
             }
         }
-        let mg = try gaussian("Mg_Ka", 1e6), o = try gaussian("O_Ka", 5e5)
-        var m = Self.method(elements: [("Mg", .quantify), ("O", .quantify)])
-        m.background = .wholeRangePolynomial6; m.lockEnergyAxis = true; m.thickness = .init(nanometres: 100, sigmaNanometres: 0)
-        var input = PooledQuantificationInput(counts: zip(mg, o).map { (a: Double, b: Double) -> UInt64 in UInt64((a + b + 100).rounded()) }, axis: axis, method: m, metadata: Self.veloxMetadata(from: image.metadata),
-                                              regionName: "MgO", pixelCount: 1)
-        let rule = try PooledQuantifier.run(input, tables: Self.tables)
-        // The warning names the density it took, and does not say on which side the compound's lies: MgO is denser than the mean, CuO less dense (SpectroKit#172).
-        let warning = try #require(rule.warnings.first { $0.contains("with O as a gas") }, "\(rule.warnings) \(rule.footerLines)")
-        let density = try #require(warning.components(separatedBy: "took a density of ").last?.split(separator: " ").first.flatMap { Double($0) }, "\(warning)")
-        #expect(density > 0.2 && density < 1.738, "between the gas and the metal: \(warning)")
-        #expect(warning.contains("too small or too large") && warning.hasSuffix("Type the specimen's density"), "\(warning)")
-        input.method.densityGPerCm3 = 3.58
-        let typed = try PooledQuantifier.run(input, tables: Self.tables)
-        #expect(!typed.warnings.contains { $0.contains("as a gas") }, "\(typed.warnings)")
-        func oxygen(_ r: PooledQuantification) throws -> Double { try #require(r.rows.first { $0.element == "O" }?.atomicPercent) }
-        #expect(try oxygen(typed) > oxygen(rule) + 1)
+        // MgO is denser than the mean (3.58 g/cm^3), CuO less dense (6.31): the warning names the density it took and does not say on which side the
+        // compound's lies (SpectroKit#172).
+        for (metal, line, ownDensity, denser) in [("Mg", "Mg_Ka", 3.58, true), ("Cu", "Cu_Ka", 6.31, false)] {
+            let counts = zip(try gaussian(line, 1e6), try gaussian("O_Ka", 5e5)).map { (a: Double, b: Double) -> UInt64 in UInt64((a + b + 100).rounded()) }
+            var m = Self.method(elements: [(metal, .quantify), ("O", .quantify)])
+            m.background = .wholeRangePolynomial6; m.lockEnergyAxis = true; m.thickness = .init(nanometres: 100, sigmaNanometres: 0)
+            var input = PooledQuantificationInput(counts: counts, axis: axis, method: m, metadata: Self.veloxMetadata(from: image.metadata), regionName: metal + "O", pixelCount: 1)
+            let rule = try PooledQuantifier.run(input, tables: Self.tables)
+            let warning = try #require(rule.warnings.first { $0.contains("with O as a gas") }, "\(metal): \(rule.warnings) \(rule.footerLines)")
+            let density = try #require(warning.components(separatedBy: "took a density of ").last?.split(separator: " ").first.flatMap { Double($0) }, "\(warning)")
+            #expect(density > 0.2 && (density < ownDensity) == denser, "\(metal): \(warning)")
+            #expect(warning.contains("too small or too large") && warning.hasSuffix("Type the specimen's density"), "\(warning)")
+            input.method.densityGPerCm3 = ownDensity
+            let typed = try PooledQuantifier.run(input, tables: Self.tables)
+            #expect(!typed.warnings.contains { $0.contains("as a gas") }, "\(typed.warnings)")
+            func oxygen(_ r: PooledQuantification) throws -> Double { try #require(r.rows.first { $0.element == "O" }?.atomicPercent) }
+            let change = try oxygen(typed) - oxygen(rule)
+            #expect(denser ? change > 1 : change < 0, "\(metal): \(change)")
+        }
     }
 
     @Test func testARunWithoutABeamEnergyOrElementsIsRefused() throws {

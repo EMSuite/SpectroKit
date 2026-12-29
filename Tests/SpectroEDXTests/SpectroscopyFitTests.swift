@@ -371,6 +371,20 @@ struct SpectroscopyFitTests {
         #expect(PoissonMLFit.deviance(y: [5], mu: [0], floor: 1e-6).isFinite)
     }
 
+    /// What a right model adds to the deviance per channel, against numbers from scipy (`poisson.pmf` summed to 400 counts), and against drawn counts.
+    /// Mutation: 1 for every count.
+    @Test func testARightModelsDevianceIsNotOneAtFewCounts() {
+        for (mu, value) in [(0.01, 0.0922417460391608), (0.5, 1.0070175690293757), (1.0, 1.1468056182452409), (2.0, 1.1394038416869436), (5.0, 1.0466769663808253),
+                            (20.0, 1.0087966524606864)] {
+            #expect(isEqual(PoissonMLFit.expectedDeviance(mu), value, accuracy: 1e-10), "\(mu)")
+        }
+        #expect(isEqual(PoissonMLFit.expectedDeviance(30), 1.0057537492748807, accuracy: 2e-5) && isEqual(PoissonMLFit.expectedDeviance(100), 1.0016836593598466, accuracy: 1e-6))
+        #expect(PoissonMLFit.expectedDeviance(0) == 0 && PoissonMLFit.expectedDeviance(-1) == 0 && PoissonMLFit.expectedDeviance(.nan) == 0 && PoissonMLFit.expectedDeviance(.infinity) == 1)
+        let mean = [Double](repeating: 1.5, count: 200_000)
+        let drawn = PoissonMLFit.deviance(y: Self.poissonSpectrum(mean, seed: 169), mu: mean, floor: 1e-6) / Double(mean.count)
+        #expect(isEqual(drawn, PoissonMLFit.expectedDeviance(1.5), accuracy: 0.015), "\(drawn)")   // 5 standard errors
+    }
+
     // MARK: 6. Covariance (Monte Carlo, own Poisson synthetic data)
 
     @Test func testCovarianceMatchesRepeatedFits() throws {

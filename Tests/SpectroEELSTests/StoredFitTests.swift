@@ -155,6 +155,20 @@ struct StoredFitTests {
         #expect(fit.backgrounds[0]?.a == 64 && fit.backgrounds[0]?.r == 2.5 && fit.edgeWindows?[0].signalEV == 284 ... 320)
     }
 
+    /// The range the exponents were searched in was added later, so it has a literal of its own: files made since hold it under this name.
+    /// Mutation: the property renamed.
+    @Test func theExponentRangeKeepsItsNameInAFile() throws {
+        let fit = try Self.keeps(EELSModelResult.self, """
+        {"nx": 1, "ny": 1, "edges": [{"element": "C", "subshell": "K1", "onsetEV": 284}],
+         "shells": [[{"element": "C", "subshell": "K1", "onsetEV": 284}]],
+         "pixels": [[{"intensity": 0.5, "intensityStd": 0.25}]], "backgrounds": [{"a": 64, "r": 5}], "exponentAtBound": [true],
+         "residualSumOfSquares": [1.5], "windowEV": [230, 320], "preEdgeWindowEV": [230, 279], "convolved": false, "methodName": "m", "validation": "none",
+         "edgeWindows": [{"backgroundEV": [230, 279], "signalEV": [284, 320]}], "fitRangeEV": [[284, 320]],
+         "edgeBackgrounds": [[{"a": 64, "r": 5}]], "strippedPrecedingEdges": false, "exponentRange": [1.5, 5]}
+        """)
+        #expect(fit.exponentRange == 1.5 ... 5 && fit.exponentAtBound(pixel: 0, edge: 0))
+    }
+
     @Test func aLinearFitKeepsItsFormInAFile() throws {
         let fit = try Self.keeps(EELSMLLSResult.self, """
         {"nx": 1, "ny": 2, "edges": [{"element": "C", "subshell": "K1", "onsetEV": 284}],
