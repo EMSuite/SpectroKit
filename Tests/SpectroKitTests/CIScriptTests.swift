@@ -1,14 +1,14 @@
-// The CI script runs on the Mac; `Process` does not exist on iPad.
-#if os(macOS)
 import Foundation
 import Testing
 
+/// The CI script runs on the Mac: `Process` does not exist on iPad, where the test shows as skipped with the reason.
 struct CIScriptTests {
     private var root: URL {
         URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     }
 
     private func run(_ shell: String, script: String, in directory: URL) throws -> Int32 {
+        #if os(macOS) || os(Linux)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: shell)
         process.arguments = ["-e", "-c", script]
@@ -18,9 +18,19 @@ struct CIScriptTests {
         try process.run()
         process.waitUntilExit()
         return process.terminationStatus
+        #else
+        throw CocoaError(.featureUnsupported)
+        #endif
     }
 
-    @Test func testConsumerTargetInventorySurvivesAbsentBuildDirectories() throws {
+    #if os(macOS) || os(Linux)
+    private static let canStartPrograms = true
+    #else
+    private static let canStartPrograms = false
+    #endif
+
+    @Test(.enabled(if: canStartPrograms, "the CI script runs on the Mac; an iPad cannot start a program"))
+    func testConsumerTargetInventorySurvivesAbsentBuildDirectories() throws {
         let source = try String(contentsOf: root.appendingPathComponent("tools/consumer-check/run.sh"), encoding: .utf8)
         let start = try #require(source.range(of: "built=$("))
         let end = try #require(source.range(of: "print \"consumer-check: targets built:", range: start.upperBound..<source.endIndex))
@@ -34,4 +44,3 @@ struct CIScriptTests {
         #expect(try run("/bin/zsh", script: "set -uo pipefail\n" + inventory + "[[ $built == *SpectroCore* ]]", in: temp) == 0)
     }
 }
-#endif

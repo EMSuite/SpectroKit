@@ -53,7 +53,7 @@ struct AxisGateTests {
         for (label, list) in files.sorted(by: { $0.key < $1.key }) where !skipLabels.contains(label) {
             let expected = pinned(list)
             let path: String
-            do { path = try EDXFixtures.publicVelox(label: label) } catch is FixtureAbsent { continue }
+            do { path = try EDXFixtures.publicVelox(label: label) } catch let absent as FixtureAbsent { print("EDX axis gate, not checked: \(absent.reason)"); continue }
             let got = try swiftAxes(path)
             for (id, cal) in expected {
                 let g = try #require(got.perStream[id], "\(label): stream \(id)")
