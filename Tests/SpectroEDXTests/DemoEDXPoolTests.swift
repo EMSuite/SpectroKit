@@ -313,6 +313,8 @@ struct DemoEDXPoolTests {
         // The default fit takes the line at 1.10 keV out of Mg instead. The footer says that the whole fit is above what a right one has, so the warning may not
         // say that the whole does not show it.
         var i = Self.input(c, noiseFree: false)
+        i.method.background = QuantificationMethod().background
+        i.method.estimator = QuantificationMethod().estimator
         i.counts = i.counts.enumerated().map { ch, y in
             let e = c.axis.offset + c.axis.scale * Double(ch)
             return y + UInt64((1000 * c.axis.scale / (width * 2.5066) * exp(-0.5 * pow((e - 1.10) / width, 2))).rounded())
