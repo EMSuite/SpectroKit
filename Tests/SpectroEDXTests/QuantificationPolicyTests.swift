@@ -104,13 +104,13 @@ struct QuantificationPolicyTests {
                 && d.fit.continuumEdges == [1.5596] && d.fit.continuumNonNegative && d.fit.continuumEfficiency == nil
                 && d.fit.escapePeaks && d.fit.maximumPolynomialOrder == 8 && d.fit.escapeRatioWarning == 0.05
                 && d.fit.irls == IRLSSettings() && d.fit.axisRefinement == AxisRefinementSettings())
-        #expect(d.abundance.fallbackReference == "Al" && d.abundance.detector == DetectorLayers(goldNm: 0, aluminiumNm: 10, deadLayerMicrons: 0, siliconMicrons: 450)
+        #expect(d.abundance.fallbackReference == nil && d.abundance.detector == DetectorLayers(goldNm: 0, aluminiumNm: 10, deadLayerMicrons: 0, siliconMicrons: 450)
                 && d.abundance.absorptionConvergencePercent == 1e-7 && d.abundance.absorptionMaxIterations == 200
                 && d.abundance.derivativeRelativeStep == 0.01 && d.abundance.singleLine == .refuse)
-        let odd = QuantificationPolicy(fit: FitPolicy(fitFromKeV: 1, escapePeaks: false), abundance: AbundancePolicy(fallbackReference: nil))
+        let odd = QuantificationPolicy(fit: FitPolicy(fitFromKeV: 1, escapePeaks: false), abundance: AbundancePolicy(fallbackReference: "Al"))
         #expect(try JSONDecoder().decode(QuantificationPolicy.self, from: JSONEncoder().encode(odd)) == odd)
         #expect(odd.canonicalJSON == (try JSONDecoder().decode(QuantificationPolicy.self, from: Data(odd.canonicalJSON.utf8))).canonicalJSON)
-        #expect(odd.footerLine == "policy (non-default): abundance.fallbackReference = nil, fit.escapePeaks = false, fit.fitFromKeV = 1")
+        #expect(odd.footerLine == "policy (non-default): abundance.fallbackReference = Al, fit.escapePeaks = false, fit.fitFromKeV = 1")
         // A policy that cannot run is refused with the reason, not trapped.
         #expect(throws: QuantificationRefusal.self) { try Self.run(c, policy: Self.fit(FitPolicy(continuumOrders: [9]))) }
     }
@@ -363,17 +363,53 @@ struct QuantificationPolicyTests {
 
     // MARK: Q3 the reference element
 
+    /// The element the ratios and the k-factors are compared with: the strongest line, not Al (SpectroKit#161).
     @Test func testFallbackReference() throws {
         let c = Self.counts(areas: ["Al_Ka": 20000, "Mg_Ka": 4000, "Si_Ka": 30000])
         let d = try Self.run(c)
-        #expect(d.referenceElement == "Al")
-        let n = try Self.run(c, policy: Self.abundance(AbundancePolicy(fallbackReference: nil)))
-        #expect(n.referenceElement == "Si")
-        let mg = try #require(n.rows.first { $0.element == "Mg" }), mgD = try #require(d.rows.first { $0.element == "Mg" })
-        let si = try #require(n.rows.first { $0.element == "Si" }), al = try #require(d.rows.first { $0.element == "Al" })
-        #expect(mg.kFreeRatio == mg.net / si.net && mgD.kFreeRatio == mgD.net / al.net)
+        #expect(d.referenceElement == "Si")
+        let old = try Self.run(c, policy: Self.abundance(AbundancePolicy(fallbackReference: "Al")))
+        #expect(old.referenceElement == "Al")
+        let mg = try #require(d.rows.first { $0.element == "Mg" }), mgOld = try #require(old.rows.first { $0.element == "Mg" })
+        let si = try #require(d.rows.first { $0.element == "Si" }), al = try #require(old.rows.first { $0.element == "Al" })
+        #expect(mg.kFreeRatio == mg.net / si.net && mgOld.kFreeRatio == mgOld.net / al.net)
         let mgFirst = try Self.run(c, policy: Self.abundance(AbundancePolicy(fallbackReference: "Mg")))
         #expect(mgFirst.referenceElement == "Mg")
+    }
+
+    /// A trace of Al in a steel may not change how well its Cr is known. The reference carries no k-factor uncertainty of its own, so with
+    /// Al as everybody's reference Fe and Cr each had one, and the error of Cr grew by about a third as soon as Al was on the list.
+    @Test func testATraceOfAluminiumLeavesTheOtherErrorsAlone() throws {
+        func chromium(_ elements: [String], rule: QuantificationMethod.ReferenceRule?) throws -> (at: Double, sigma: Double) {
+            var m = Self.method(elements.map { ($0, .quantify) })
+            m.referenceRule = rule
+            m.absorptionCorrection = false
+            let areas = ["Fe_Ka": 60000.0, "Cr_Ka": 16000, "Ni_Ka": 7000, "Al_Ka": 300]
+            let q = try PooledQuantifier.run(Self.input(Self.counts(areas: areas), method: m), tables: Self.tables)
+            let row = try #require(q.rows.first { $0.element == "Cr" })
+            return (try #require(row.atomicPercent), try #require(row.atomicSigma))
+        }
+        let without = try chromium(["Fe", "Cr", "Ni"], rule: .strongestLine), with = try chromium(["Fe", "Cr", "Ni", "Al"], rule: .strongestLine)
+        let old = try chromium(["Fe", "Cr", "Ni", "Al"], rule: nil)
+        print("Cr at%: without Al \(without), with \(with), against Al \(old)")
+        #expect(abs(with.sigma / without.sigma - 1) < 0.03)
+        #expect(old.sigma > 1.2 * with.sigma, "the fault this test is for")
+        #expect(abs(old.at - with.at) < 1e-9 * with.at, "the at% itself does not depend on the reference")
+    }
+
+    /// A method recorded before the rule existed has no such field: it replays against Al, with the errors it had, and keeps its bytes.
+    @Test func testAMethodRecordedBeforeTheRuleReplaysAgainstAl() throws {
+        var stored = Self.method(Self.threeElements); stored.referenceRule = nil
+        #expect(!stored.canonicalJSON.contains("referenceRule"))
+        let back = try #require(QuantificationMethod.decode(stored.canonicalJSON))
+        #expect(back == stored && back.referenceRule == nil && back.canonicalJSON == stored.canonicalJSON)
+        let c = Self.counts(areas: ["Al_Ka": 20000, "Mg_Ka": 4000, "Si_Ka": 30000])
+        let replay = try PooledQuantifier.run(Self.input(c, method: back), tables: Self.tables)
+        let then = try Self.run(c, policy: Self.abundance(AbundancePolicy(fallbackReference: "Al")))
+        #expect(replay.referenceElement == "Al")
+        #expect(replay.rows.map(\.atomicSigma) == then.rows.map(\.atomicSigma) && replay.rows.map(\.kFreeRatio) == then.rows.map(\.kFreeRatio))
+        #expect(QuantificationMethod().referenceRule == .strongestLine)
+        #expect(QuantificationMethod.decode(QuantificationMethod().canonicalJSON) == QuantificationMethod())
     }
 
     // MARK: Q4 the computed-k detector

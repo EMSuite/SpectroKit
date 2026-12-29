@@ -59,6 +59,12 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
         case typed
     }
 
+    /// Which element the others are compared with when the method names none (`kReference`).
+    public enum ReferenceRule: String, CaseIterable, Codable, Sendable {
+        /// The element with the largest net counts, whatever the specimen is.
+        case strongestLine
+    }
+
     /// Item 6: quantified, fitted only (its lines are modelled but it gets no at%), or off.
     public enum ElementRole: String, CaseIterable, Codable, Sendable {
         case quantify
@@ -134,7 +140,7 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     public var absorptionCorrection = true
     /// Unset until the user types one: no thickness is assumed.
     public var thickness: Thickness?
-    /// v5.0 R3 (and WP3c for `fitToKeV`, SpectroKit#62 for `densityGPerCm3`). The five fields below are Optional ON PURPOSE: a nil is omitted from the canonical JSON, so every
+    /// v5.0 R3 (and WP3c for `fitToKeV`, SpectroKit#62 for `densityGPerCm3`, SpectroKit#161 for `referenceRule`). The six fields below are Optional ON PURPOSE: a nil is omitted from the canonical JSON, so every
     /// method recorded before they existed keeps its bytes and its hash.
     /// Beam energy typed by the user, keV, for a file that does not state it (GMS EDS objects); nil takes the file's.
     public var beamEnergyKeV: Double?
@@ -149,6 +155,10 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     /// The specimen's density typed by the user, g/cm^3 (MgO 3.58), for the absorption correction's mass thickness; nil is exSpy's rule, the
     /// weight mean of the element densities, which takes O, N, F and Cl as gases (SpectroKit#62). Read only where the correction is applied.
     public var densityGPerCm3: Double?
+    /// SpectroKit#161: the reference element of a method that names none. The k-free ratios are taken against it, and with computed k-factors
+    /// it carries no k-factor uncertainty of its own, so the at% errors depend on it; the at% do not. Default `.strongestLine`. nil only in a method recorded
+    /// before the rule existed: Al wherever it is quantified, so it replays with the ratios and errors it had.
+    public var referenceRule: ReferenceRule? = .strongestLine
 
     public nonisolated init() {}
 

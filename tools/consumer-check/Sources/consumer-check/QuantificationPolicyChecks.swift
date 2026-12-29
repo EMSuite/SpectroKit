@@ -68,9 +68,9 @@ func quantificationPolicyChecks(_ r: inout Report) throws {
             QuantificationPolicy(fit: FitPolicy(continuumOrders: [9])).problem != nil
             && (try? PooledQuantifier.run(input(c, QuantificationPolicy(fit: FitPolicy(continuumOrders: [9]))), tables: tables)) == nil)
     let si = counts([("Al_Ka", 20000), ("Mg_Ka", 4000), ("Si_Ka", 30000)])
-    let al = try PooledQuantifier.run(input(si), tables: tables)
-    let largest = try PooledQuantifier.run(input(si, QuantificationPolicy(abundance: AbundancePolicy(fallbackReference: nil))), tables: tables)
-    r.check("the fallback reference is Al, or the largest net when nil",
+    let largest = try PooledQuantifier.run(input(si), tables: tables)
+    let al = try PooledQuantifier.run(input(si, QuantificationPolicy(abundance: AbundancePolicy(fallbackReference: "Al"))), tables: tables)
+    r.check("the fallback reference is the largest net, or the element the policy names",
             al.rows.first { $0.isReference }?.element == "Al" && largest.rows.first { $0.isReference }?.element == "Si")
     let thick = try PooledQuantifier.run(input(c, QuantificationPolicy(abundance: AbundancePolicy(detector: DetectorLayers(deadLayerMicrons: 1)))), tables: tables)
     r.check("the detector layers reach the computed k (a different k source line)", thick.method.kSource != plain.method.kSource)
