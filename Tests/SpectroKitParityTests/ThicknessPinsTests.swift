@@ -157,6 +157,30 @@ struct ThicknessPinsTests {
         print("EELS-REPORT fixed 2.5/4.5/6.0 eV, 3 cases: worst I0 rel \(worstI0.value), It rel \(worstIt.value), t/lambda abs \(worstT.value)")
     }
 
+    /// exSpy's answer to `s - level` is its answer to `s` with the level put on before: the same pins hold for the raised image with `darkLevel`,
+    /// at the tolerance of the pins and the rounding of the raised counts (64 more in up to 7.6e4: 1e-12 a channel; the noisy image has none).
+    @Test func testPinsHoldForARaisedImageWithItsDarkLevel() throws {
+        for name in caseNames {
+            let pin = EELSFixtures.pinCase(name), route = try PortableThresholds.route(name)
+            let image = try EELSFixtures.image(name)
+            let raised = try LowLossSpectrumImage(nx: image.nx, ny: image.ny, channels: image.channels, counts: image.counts.map { $0 + 64 },
+                                                  energyOffsetEV: image.energyOffsetEV, energyScaleEV: image.energyScaleEV)
+            for fixed in pin.fixed {
+                let map = try EELSThickness.logRatio(raised, threshold: .fixed(fixed.thetaEV), darkLevel: 64)
+                for p in map.pixels.indices {
+                    #expect(map.pixels[p].thresholdChannel == fixed.channel, "\(name) \(fixed.thetaEV) pixel \(p)")
+                    #expect(abs(map.pixels[p].tOverLambda.orFail() - fixed.tOverLambda[p]) <= (1e-12), "\(name) \(fixed.thetaEV) pixel \(p)")
+                }
+            }
+            let map = try EELSThickness.logRatio(raised, threshold: .estimated(), darkLevel: 64)
+            for p in map.pixels.indices {
+                #expect(map.pixels[p].thresholdChannel == route.thresholdChannel[p], "\(name) pixel \(p) estimated channel")
+                guard let want = route.tOverLambda[p], let got = map.pixels[p].tOverLambda else { continue }
+                #expect(abs(got - want) <= (1e-12), "\(name) pixel \(p) estimated")
+            }
+        }
+    }
+
     /// exSpy's zero-loss route: I_0 is the sum of the twin spectrum (line scan only).
     @Test func testZeroLossSpectrumRoutePins() throws {
         let pin = EELSFixtures.pinCase("exspy-linescan")
