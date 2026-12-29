@@ -695,7 +695,7 @@ public nonisolated enum PooledQuantifier {
 
     /// From a factor of 1.2 on the result says that the enlarged sigma may not be enough: HyperSpy's rule takes the misfit as random from channel to
     /// channel, and a line the model lacks is not. On a simulated AlMgSi pool 1000 unlisted counts at 1.10 keV move Si by 5 of its enlarged sigmas at a
-    /// factor of 1.4 (polynomial background, least squares). The default fit keeps Si and puts Mg at 0 +- 39, where 96 are planted. `rightFit` as in `sigmaFitLine`.
+    /// factor of 1.4 (polynomial background, least squares). The default fit, with the energy axis locked, keeps Si and puts Mg at 0 +- 39, where 96 are planted. `rightFit` as in `sigmaFitLine`.
     package static func misfitWarnings(_ rows: [PooledQuantification.Row], label: String, quality: Double, rightFit: Double = 1) -> [String] {
         let bad = rows.filter { $0.failure == nil && $0.misfitFactor >= 1.2 }
         guard !bad.isEmpty else { return [] }
