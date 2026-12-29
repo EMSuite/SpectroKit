@@ -363,8 +363,7 @@ public nonisolated enum PooledQuantifier {
                     let probe = try EDSSumEscapeFit.run(counts: counts, axis: axis, settings: fitSettings,
                                                         model: SumEscapeModel(sumPeaks: true, parentCount: 1),
                                                         escapeRatioWarning: policy.fit.escapeRatioWarning, cancelled: cancelled)
-                    let misfit = method.estimator == .poissonMaximumLikelihood ? probe.fit.reducedDeviance / rightDeviance(probe.fit) : probe.fit.pearsonReducedChiSquared
-                    let z = SumPeakRule.significance(probe, misfit: misfit)
+                    let z = SumPeakRule.significance(probe, misfit: sumPeakMisfit(probe.fit, estimator: method.estimator))
                     let pair = probe.sumPeaks.first?.label ?? "no self pair in the fitted range"
                     var kept = false
                     if probe.converged && z >= policy.fit.sumPeakSignificance {
@@ -630,6 +629,12 @@ public nonisolated enum PooledQuantifier {
         guard !fit.model.isEmpty else { return 1 }
         let mean = fit.model.reduce(0) { $0 + PoissonMLFit.expectedDeviance($1) } / Double(fit.model.count)
         return mean.isFinite ? max(mean, 1) : 1
+    }
+
+    /// How badly a fit misses the counts, for `SumPeakRule.significance`: the reduced chi-squared, or for the maximum-likelihood fit the reduced deviance over
+    /// that of a right fit, so that few counts alone do not hide a sum peak.
+    package static func sumPeakMisfit(_ fit: EDSFitResult, estimator: QuantificationMethod.Estimator) -> Double {
+        estimator == .poissonMaximumLikelihood ? fit.reducedDeviance / rightDeviance(fit) : fit.pearsonReducedChiSquared
     }
 
     /// What a line's counting sigma is multiplied by: the square root of `quality` where that is above 1. `quality` is the reduced chi-squared, and for the

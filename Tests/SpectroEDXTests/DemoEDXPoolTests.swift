@@ -273,6 +273,10 @@ struct DemoEDXPoolTests {
         #expect(right > 1.02 && q.quality > 1.02 && abs(q.quality / right - 1) < 0.05, "\(q.quality) \(right)")
         #expect(q.rows.allSatisfy { $0.misfitFactor < 1.01 } && !q.footerLines.contains { $0.contains("enlarged") }, "\(q.footerLines)")
         #expect(q.footerLines.contains { $0.contains("what a right fit has with so few counts in many channels") }, "\(q.footerLines)")
+        // The test for sum peaks scales its error by the same ratio, about 1 here; with the deviance alone it would ask 5 % more of a sum peak. The
+        // least-squares fit's misfit is its chi-squared.
+        #expect(PooledQuantifier.sumPeakMisfit(q.fit, estimator: .poissonMaximumLikelihood) == q.fit.reducedDeviance / right)
+        #expect(PooledQuantifier.sumPeakMisfit(q.fit, estimator: .leastSquares) == q.fit.pearsonReducedChiSquared)
     }
 
     /// A fault beside one line in a fit that is good as a whole: the run itself leaves the listed line out of its sentence about counting statistics.

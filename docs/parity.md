@@ -305,7 +305,7 @@ spectra: a broad bump that puts O K 34 % off is caught in 38 of 40, a peak under
 background windows that a neighbouring edge leaves). At few counts noise can drive the exponent onto a bound; the error then leaves the
 slope out and is too small, which has its own sentence, naming the edge (`exponentAtBound(pixel:edge:)`). A background window in
 which the fit finds no background, empty or with counts that add up to nothing, gets one too when its edge has counts: nothing is taken
-off there, and the error leaves that out. A pixel without counts gets none. A fault that looks
+off there, and the error holds little or nothing for it. A pixel without counts gets none. A fault that looks
 like background or like the edge itself cannot be seen in χ² and gets no warning. The MLLS fit has the enlarged error but no warning of
 its own. Tests: `DemoEDXPoolTests.aWrongModelHasALargeSigma`, `aModestFaultIsWarnedAbout`, `EdgeWindowsTests.testAWrongModelHasALargeSigma`,
 `testTheWarningFindsWrongModelsAndLeavesRightOnesAlone`, `testAnEmptyBackgroundWindowUnderAnEdgeIsNamed`,

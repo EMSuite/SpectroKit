@@ -158,15 +158,19 @@ struct StoredFitTests {
     /// The range the exponents were searched in was added later, so it has a literal of its own: files made since hold it under this name.
     /// Mutation: the property renamed.
     @Test func theExponentRangeKeepsItsNameInAFile() throws {
-        let fit = try Self.keeps(EELSModelResult.self, """
+        let file = """
         {"nx": 1, "ny": 1, "edges": [{"element": "C", "subshell": "K1", "onsetEV": 284}],
          "shells": [[{"element": "C", "subshell": "K1", "onsetEV": 284}]],
          "pixels": [[{"intensity": 0.5, "intensityStd": 0.25}]], "backgrounds": [{"a": 64, "r": 5}], "exponentAtBound": [true],
          "residualSumOfSquares": [1.5], "windowEV": [230, 320], "preEdgeWindowEV": [230, 279], "convolved": false, "methodName": "m", "validation": "none",
          "edgeWindows": [{"backgroundEV": [230, 279], "signalEV": [284, 320]}], "fitRangeEV": [[284, 320]],
          "edgeBackgrounds": [[{"a": 64, "r": 5}]], "strippedPrecedingEdges": false, "exponentRange": [1.5, 5]}
-        """)
+        """
+        let fit = try Self.keeps(EELSModelResult.self, file)
         #expect(fit.exponentRange == 1.5 ... 5 && fit.exponentAtBound(pixel: 0, edge: 0))
+        // Without the range the pixel's flag can only be the one edge's.
+        let older = try Self.keeps(EELSModelResult.self, file.replacingOccurrences(of: ", \"exponentRange\": [1.5, 5]", with: ""))
+        #expect(older.exponentRange == nil && older.exponentAtBound(pixel: 0, edge: 0))
     }
 
     @Test func aLinearFitKeepsItsFormInAFile() throws {

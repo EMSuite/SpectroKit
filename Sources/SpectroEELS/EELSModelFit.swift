@@ -121,12 +121,12 @@ public struct EELSModelResult: Sendable, Codable {
 
     /// Whether the background's exponent of one edge at one pixel ended on a bound of the range it was searched in. False where the background came out empty,
     /// which has no slope. The joint fit has one background for all its edges and gives each the same answer. A result with per-edge windows that was saved
-    /// before `exponentRange` was kept cannot tell which edge the pixel's flag is for, and says false for all.
+    /// before `exponentRange` was kept cannot tell which of several edges the pixel's flag is for, and says false for all; with one edge it is that one.
     public func exponentAtBound(pixel: Int, edge: Int) -> Bool {
         guard pixels.indices.contains(pixel), edges.indices.contains(edge), exponentAtBound.indices.contains(pixel), exponentAtBound[pixel] else { return false }
         guard let own = edgeBackgrounds.map({ $0[pixel][edge] }) ?? backgrounds[pixel], own.a > 0 else { return false }
         guard edgeBackgrounds != nil else { return true }
-        return exponentRange.map { EELSModelFit.endsOnBound(own.r, of: $0) } ?? false
+        return exponentRange.map { EELSModelFit.endsOnBound(own.r, of: $0) } ?? (edges.count == 1)
     }
 
     /// What has to be said about one edge's intensity at one pixel, a sentence each, to be shown with the number:
@@ -134,7 +134,7 @@ public struct EELSModelResult: Sendable, Codable {
     ///   as random from channel to channel (HyperSpy's rule), and a peak or a hidden edge the model lacks is not, so the intensity can be further off than it
     ///   says. `rawCounts: false`, for a deconvolved or scaled spectrum, leaves this sentence out: the test takes the counts' own noise.
     /// - that the background's exponent ended on a bound: the sigma then leaves the slope's error out.
-    /// - that the background came out empty under an edge that did not: nothing was taken off, and the sigma holds no error for it.
+    /// - that the background came out empty under an edge that did not: nothing was taken off, and the sigma holds little or no error for it.
     /// Empty where there is no sigma to speak of: the joint fit, an edge after a stripped one, a pixel without counts. A result saved before the test
     /// existed (`signalMisfit` is nil) has no sentence of the first kind.
     public func fitWarnings(pixel: Int, edge: Int, rawCounts: Bool = true) -> [String] {

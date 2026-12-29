@@ -110,7 +110,7 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     /// `policy (non-default): fit.sumPeaks = off`.
     public var sumPeaks: SumPeakRule
     /// The c / sigma_c a pile-up coefficient needs under `.whenSignificant`, sigma_c scaled by the square root of the self-pair fit's
-    /// reduced chi2 (or deviance) when that is above 1. Default 3: a stated choice, not a measured false-keep rate (c is clipped at 0,
+    /// reduced chi2 (or its reduced deviance over that of a right fit) when that is above 1. Default 3: a stated choice, not a measured false-keep rate (c is clipped at 0,
     /// and the rate holds only for a model that fits; a real line under the self pair is read as pile-up whatever the level).
     public var sumPeakSignificance: Double
     /// The table tying each family's sub-lines to its alpha line (`EDSLineWeights`). Default `.exspy`, the parity path; `.epq` ties the K
