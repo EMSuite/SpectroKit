@@ -383,7 +383,7 @@ adds (tier proposed) that the specimen does not hold; "right" counts the element
 So it stays: it names the fewest wrong elements in total, though not for every specimen. In the Fe-Pt film at 1e7 counts it names P, S, Ga, F and Ni and misses Fe, Cu and
 Pt, where one piece of order 14 finds Fe and Cu and adds nothing wrong; in Bi₂Te₃ and LiNbO₃ from 1e6 counts it adds one or two elements that another background does not.
 Taking the better fit of the split and of order 14 (the lower reduced χ²) gives 16, 2, 15 and 198 for twice the time, too small a gain to change it on these spectra. The
-smooth curve is no use here: before any element is on the list it follows crowded L lines (CeO₂, lead zirconate titanate, BaTiO₃, Bi₂Te₃), and the
+smooth curve is the worst on the simulated specimens without Al: before any element is on the list it follows crowded L lines (CeO₂, lead zirconate titanate, BaTiO₃, Bi₂Te₃), and the
 elements under them are not found. Among the elements shown only as possible the order turns round: the shipped background shows the most that are not there, 734, 188 and
 449 in the three sets, the smooth curve 632, 148 and 393.
 

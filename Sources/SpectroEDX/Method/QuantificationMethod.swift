@@ -140,7 +140,7 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     public var absorptionCorrection = true
     /// Unset until the user types one: no thickness is assumed.
     public var thickness: Thickness?
-    /// v5.0 R3 (and WP3c for `fitToKeV`, SpectroKit#62 for `densityGPerCm3`). The five fields below are Optional ON PURPOSE: a nil is omitted from the canonical JSON, so every
+    /// v5.0 R3 (and WP3c for `fitToKeV`, SpectroKit#62 for `densityGPerCm3`, SpectroKit#161 for `referenceRule`). The six fields below are Optional ON PURPOSE: a nil is omitted from the canonical JSON, so every
     /// method recorded before they existed keeps its bytes and its hash.
     /// Beam energy typed by the user, keV, for a file that does not state it (GMS EDS objects); nil takes the file's.
     public var beamEnergyKeV: Double?
