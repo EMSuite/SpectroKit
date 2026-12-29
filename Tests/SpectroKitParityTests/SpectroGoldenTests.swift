@@ -29,6 +29,10 @@
 //  their terms, `misfitFactor`, `densityGPerCm3 = nil`, the texts about them and the CSV hashes. No net, ratio or percentage moved. Carried over
 //  line by line, not recorded on a Mac: the old and the new code ran on Linux, and each changed number is the old Mac value times new / old there.
 //
+//  29 Dec 2026 (the smooth background as default, SpectroKit#60): the scenarios name the old background and least squares, and not one number moved.
+//  New lines `absorptionDensity = nil` and `fitRange.beamReachKeV`; new words of the warning about a bad fit, and with it the CSV hashes. Carried over from Linux
+//  the same way.
+//
 
 import Testing
 import Foundation
@@ -124,6 +128,7 @@ enum GoldenDump {
             for (i, c) in m.children.enumerated() {
                 let label = c.label ?? ".\(i)"
                 if label == "filePath" { out.append("\(path).\(label) = <omitted: machine path>"); continue }
+                if label == "nonNegativeSolution" { continue }   // the solver's own numbers; the nets and the background say the same
                 dump("\(path).\(label)", c.value, into: &out, depth: depth + 1)
             }
         case .enum:
