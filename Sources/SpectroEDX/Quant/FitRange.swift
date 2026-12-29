@@ -6,8 +6,8 @@
 //        extra fit to the axis end, reported per quantified element as a named statement, never as a sigma term.
 //
 //  The default range is the same for either background (SpectroKit#156; a method recorded before it, version 1, keeps the
-//  polynomial's whole axis so it replays as it ran): the polynomial, eXSpy's background and the default since
-//  #156, stops at 20 keV too, and takes the range statement. On the 80 keV realistic-L synthetic (no Al) a sixth-order polynomial
+//  polynomial's whole axis so it replays as it ran): the polynomial, eXSpy's background and the default from
+//  #156 to #60, stops at 20 keV too, and takes the range statement. On the 80 keV realistic-L synthetic (no Al) a sixth-order polynomial
 //  over the whole axis read the planted Ti (3000 counts) as 0, and over 0.2-20 keV as 3594.5 (noise-free expected counts, exSpy's
 //  line shapes, non-negative areas; a Python run for #159). eXSpy's whole-axis fit is a typed range (`QuantificationMethod.fitToKeV`),
 //  as an eXSpy user crops with `isig` or `set_signal_range`.

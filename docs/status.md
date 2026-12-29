@@ -2,7 +2,8 @@
 
 It builds on FormatoKit `"0.12.0"..<"1.0.0"` and ImagoKit `"0.6.1"..<"1.0.0"`, against HyperSpy 2.4.0 and
 exSpy 0.3.2 / 7185a4d1. macOS 15 and later. All three libraries build for the iPadOS 18 Simulator
-(SpectroKit#157) with FormatoKit's HDF5 readers for iOS (FormatoKit#196), which no release has yet; the tests have run on the Mac only.
+(SpectroKit#157) with FormatoKit's HDF5 readers for iOS (FormatoKit#196), which no release has yet; the EDS tests
+have run in that Simulator too (debug, 29 December 2026), the other tests in part.
 
 Live:
 - **EDX**: the line table, element identification (the published identification loop, `ElementProposer`, which refines the energy

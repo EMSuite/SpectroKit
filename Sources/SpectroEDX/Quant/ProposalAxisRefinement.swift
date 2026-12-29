@@ -48,7 +48,7 @@ extension ElementProposer {
     }
 
     /// Propose on the file's axis; when `refinementAnchors` holds and `metadata` is given, fit the listed elements and the anchors once with
-    /// `PooledQuantifier` (the default method with the axis unlocked, so it refines offset, gain and detector width as Quantify does) and
+    /// `PooledQuantifier` (axis unlocked, so it refines offset, gain and detector width as Quantify does, on the proposer's own background) and
     /// propose again on the refined axis. At most `rounds` refinements (default 2: the second proposal often adds a K line the first could
     /// not see at the file's width, and the refinement on the larger anchor set is the one Quantify would make); a round stops when the
     /// anchors repeat, the quantifier fails, or it keeps the file's axis. Every refinement starts from the file's axis.

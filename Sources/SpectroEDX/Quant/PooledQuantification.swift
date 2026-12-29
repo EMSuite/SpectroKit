@@ -694,7 +694,7 @@ public nonisolated enum PooledQuantifier {
     private static func misfitFactorText(_ x: Double) -> String { String(format: x >= 10 ? "%.0f" : "%.1f", x) }
 
     /// How well the smooth background is known under a weak line beside a strong one, as a share of itself: on 18 measured films it differed from a line
-    /// drawn through the channels either side of Mg K-alpha by 5.6 % (rms), exSpy's polynomial by 48 % (docs/parity.md, "A weak line below a strong one").
+    /// drawn through the channels either side of Mg K-alpha by 5.6 % (rms), exSpy's polynomial by 48 % (docs/parity.md, "The background under the lines").
     package static let smoothBackgroundError = 0.06
 
     /// A weak quantified line on the low-energy side of a line at least 50 times stronger and within 4 FWHM of it: the background and the strong line's tail
