@@ -3,27 +3,27 @@ import Testing
 import SpectroCore
 import SpectroEDX
 
-/// SpectroKit#156: the default EDX background is eXSpy's (a whole-range polynomial, no absorption edge), not the empirical
-/// continuum split at the Al K edge, which was tuned on Al alloys and put a free step at 1.5596 keV into every specimen's fit.
-/// The empirical continuum stays an explicit choice. Each test names the mutation it catches.
+/// The default EDX background: a smooth curve on Kramers' law with no absorption edge, fitted by Poisson maximum likelihood (SpectroKit#60), after
+/// exSpy's whole-range polynomial (SpectroKit#156) and, before that, the empirical continuum split at the Al K edge. Both stay choices by name, and a
+/// stored method replays on the one it names. Each test names the mutation it catches.
 @MainActor
 struct DefaultBackgroundTests {
 
-    /// Mutation: `background` defaulting to `.empiricalWithAlEdge` again - red.
-    @Test func testTheDefaultBackgroundIsExSpysPolynomial() {
+    /// Mutation: `background` or `estimator` back at an earlier default - red.
+    @Test func testTheDefaultIsTheSmoothCurveWithMaximumLikelihood() {
         let m = QuantificationMethod()
-        #expect(m.background == .wholeRangePolynomial6)
-        #expect(m.polynomialOrder == nil, "nil is order 6, eXSpy's")
-        #expect(m.canonicalJSON.contains("\"background\":\"wholeRangePolynomial6\""), "\(m.canonicalJSON)")
+        #expect(m.background == .flexible && m.estimator == .poissonMaximumLikelihood)
+        #expect(m.canonicalJSON.contains("\"background\":\"flexible\"") && m.canonicalJSON.contains("\"estimator\":\"poissonMaximumLikelihood\""), "\(m.canonicalJSON)")
     }
 
-    /// A method stored under the old default names its background, so it decodes to it and replays as it ran; a JSON without
+    /// A method stored under an earlier default names its background and its estimator, so it decodes to them and replays as it ran; a JSON without
     /// the key was never readable and is still refused (no stored method silently changes its background).
     /// Mutation: a custom decoder that reads a missing or old key as the new default - red.
-    @Test func testAStoredMethodKeepsItsBackground() throws {
-        let old = #"{"absorptionCorrection":true,"background":"empiricalWithAlEdge","elements":[],"estimator":"leastSquares","kDate":"","kFactorSource":"computed","kSource":"","sigmaK":0.2,"typedK":[],"version":1}"#
+    @Test(arguments: [("empiricalWithAlEdge", QuantificationMethod.Background.empiricalWithAlEdge), ("wholeRangePolynomial6", .wholeRangePolynomial6)])
+    func testAStoredMethodKeepsItsBackground(_ name: String, _ background: QuantificationMethod.Background) throws {
+        let old = #"{"absorptionCorrection":true,"background":"\#(name)","elements":[],"estimator":"leastSquares","kDate":"","kFactorSource":"computed","kSource":"","sigmaK":0.2,"typedK":[],"version":1}"#
         let m = try #require(QuantificationMethod.decode(old))
-        #expect(m.background == .empiricalWithAlEdge)
+        #expect(m.background == background && m.estimator == .leastSquares)
         #expect(m.canonicalJSON == old, "the stored bytes, and so the replay hash, are unchanged")
         let noKey = #"{"absorptionCorrection":true,"elements":[],"estimator":"leastSquares","kDate":"","kFactorSource":"computed","kSource":"","sigmaK":0.2,"typedK":[],"version":1}"#
         #expect(QuantificationMethod.decode(noKey) == nil)
@@ -46,7 +46,7 @@ struct DefaultBackgroundTests {
 
     private static func run(_ background: QuantificationMethod.Background?) throws -> PooledQuantification {
         var m = QuantificationMethod()
-        if let background { m.background = background }
+        if let background { m.background = background; m.estimator = .leastSquares }
         m.elements = ["Si", "Ti", "Fe", "Cu"].map { .init(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200; m.absorptionCorrection = false; m.lockEnergyAxis = true
         let meta = SpectrumImageMetadata(fileName: "planted", filePath: "", scanWidth: 1, scanHeight: 1, channelCount: axis.size,
@@ -55,28 +55,28 @@ struct DefaultBackgroundTests {
         return try PooledQuantifier.run(input, tables: QuantificationTables.bundled())
     }
 
-    /// The default fit of a spectrum without Al has no edge step at 1.5596 keV: its background is the polynomial over the whole
-    /// range (eXSpy's), and it is the same fit as the polynomial chosen by name. The Al-edge continuum, chosen, still splits there.
-    /// Mutations: the default back to `.empiricalWithAlEdge` (the label and the settings show the split) - red; the polynomial
-    /// case of `PooledQuantifier.run` given a continuum - red.
+    /// No default puts an edge step at 1.5596 keV into a spectrum without Al: the smooth curve has none, nor has exSpy's polynomial. The Al-edge
+    /// continuum, chosen, still splits there. Mutations: the default back to `.empiricalWithAlEdge` - red; the polynomial case of `PooledQuantifier.run`
+    /// given a continuum - red.
     @Test func testTheDefaultFitOfANonAlSpectrumHasNoAlEdgeStep() throws {
         let plain = try Self.run(nil)
-        #expect(plain.fit.backgroundLabel.hasPrefix("background: polynomial order 6"), "\(plain.fit.backgroundLabel)")
+        #expect(plain.fit.backgroundLabel.hasPrefix("background: smooth curve on Kramers' law"), "\(plain.fit.backgroundLabel)")
         #expect(!plain.fit.backgroundLabel.contains("1.5596"))
-        if case .polynomial(let order) = plain.fitSettings.background { #expect(order == 6) } else {
-            Issue.record("the default fit's background is \(plain.fitSettings.background), not the polynomial")
+        #expect(plain.qualityText.hasPrefix("reduced deviance"), "\(plain.qualityText)")
+        let polynomial = try Self.run(.wholeRangePolynomial6)
+        #expect(polynomial.fit.backgroundLabel.hasPrefix("background: polynomial order 6"), "\(polynomial.fit.backgroundLabel)")
+        if case .polynomial(let order) = polynomial.fitSettings.background { #expect(order == 6) } else {
+            Issue.record("the polynomial fit's background is \(polynomial.fitSettings.background)")
         }
-        // The default range, as for the empirical continuum (#156): the axis runs to 20.47 keV, the fit stops at 20.
-        #expect(plain.fitRange.source == .defaultLimit && plain.fitRange.toKeV == 20)
-        #expect(plain.footerLines.contains { $0.hasPrefix("fit range 0.2\u{2013}20 keV (default; axis to 20.47 keV)") }, "\(plain.footerLines)")
-        // The unlisted-line check proposes on the empirical continuum it was validated with, not on the polynomial.
-        if case .continuum(let form) = UnlistedLineChecker.proposerSettings(plain).background { #expect(form.edges == [1.5596]) } else {
-            Issue.record("the unlisted-line check's proposer runs on \(UnlistedLineChecker.proposerSettings(plain).background)")
+        for q in [plain, polynomial] {
+            // The default range, as for the empirical continuum (#156): the axis runs to 20.47 keV, the fit stops at 20.
+            #expect(q.fitRange.source == .defaultLimit && q.fitRange.toKeV == 20)
+            #expect(q.footerLines.contains { $0.hasPrefix("fit range 0.2\u{2013}20 keV (default; axis to 20.47 keV)") }, "\(q.footerLines)")
+            // The unlisted-line check proposes on the empirical continuum it was validated with, whatever the fit's background.
+            if case .continuum(let form) = UnlistedLineChecker.proposerSettings(q).background { #expect(form.edges == [1.5596]) } else {
+                Issue.record("the unlisted-line check's proposer runs on \(UnlistedLineChecker.proposerSettings(q).background)")
+            }
         }
-
-        let named = try Self.run(.wholeRangePolynomial6)
-        #expect(plain.fit.values == named.fit.values)
-        #expect(plain.method.hash == named.method.hash)
 
         let alEdge = try Self.run(.empiricalWithAlEdge)
         #expect(alEdge.fit.backgroundLabel.contains("split at 1.5596 keV"), "\(alEdge.fit.backgroundLabel)")
@@ -85,15 +85,15 @@ struct DefaultBackgroundTests {
         }
     }
 
-    /// The default fit's net areas against exSpy's own: a planted spectrum without Al (Si, Ti, Fe and Cu K and L lines with the kit's
+    /// The polynomial fit's net areas against exSpy's own: a planted spectrum without Al (Si, Ti, Fe and Cu K and L lines with the kit's
     /// shapes, which equal exSpy's, on a smooth continuum with no edge, counts rounded), escape and sum peaks off (eXSpy fits neither),
     /// the default range 0.2-20 keV (channels 20...2000). Reference: exSpy 0.3.2 `create_model()` (its sixth-order polynomial) on the
     /// same counts cropped to channels 20...2000, `fit(optimizer="lstsq")`, a Python run for #159. Tolerance rtol 1e-4: the planted
     /// counts are rounded on each side from line shapes that agree to 1e-9 (SpectroscopyFitTests `testDesignColumnsMatchHyperspy`),
     /// which can move a count; the FePt parity row holds 2e-4. The planted areas themselves are read 0.4 % (Ti K-alpha) to 11.7 %
     /// (Fe L-alpha) off by both: that is the polynomial's misfit of this continuum, not a kit error.
-    /// Mutations: the default background back to the Al-edge continuum; the polynomial given the whole axis - red.
-    @Test func testTheDefaultFitEqualsExSpysOnAPlantedSpectrumWithoutAl() throws {
+    /// Mutation: the polynomial given the whole axis - red.
+    @Test func testThePolynomialFitEqualsExSpysOnAPlantedSpectrumWithoutAl() throws {
         let axis = Self.axis
         let energies = (0..<axis.size).map { axis.energy(ofChannel: $0) }
         let planted: [String: Double] = ["Si_Ka": 300_000, "Ti_Ka": 250_000, "Ti_La": 20_000, "Fe_Ka": 200_000, "Fe_La": 30_000,
@@ -105,7 +105,7 @@ struct DefaultBackgroundTests {
             for i in mu.indices { mu[i] += area * col[i] }
         } }
         #expect(Set(model.groups.map(\.id)) == Set(planted.keys), "\(model.groups.map(\.id))")
-        var m = QuantificationMethod()
+        var m = QuantificationMethod(); m.background = .wholeRangePolynomial6; m.estimator = .leastSquares
         m.elements = ["Si", "Ti", "Fe", "Cu"].map { .init(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200; m.absorptionCorrection = false; m.lockEnergyAxis = true
         let meta = SpectrumImageMetadata(fileName: "planted", filePath: "", scanWidth: 1, scanHeight: 1, channelCount: axis.size,
@@ -119,7 +119,7 @@ struct DefaultBackgroundTests {
                                        "Fe_La": 33_500.672, "Cu_Ka": 351_629.995, "Cu_La": 64_696.838]
         for (id, ref) in exspy.sorted(by: { $0.key < $1.key }) {
             let v = try #require(zip(q.fit.groupIDs, q.fit.values).first { $0.0 == id }?.1, "\(id) in \(q.fit.groupIDs)")
-            print(String(format: "DEFAULT-VS-EXSPY %@ kit %.3f exSpy %.3f rel %.2e", id, v, ref, v / ref - 1))
+            print(String(format: "POLYNOMIAL-VS-EXSPY %@ kit %.3f exSpy %.3f rel %.2e", id, v, ref, v / ref - 1))
             #expect(abs(v / ref - 1) <= 1e-4, "\(id): kit \(v), exSpy \(ref)")
         }
     }

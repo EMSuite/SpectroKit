@@ -80,10 +80,10 @@ struct SpectroscopyFitRangeTests {
     /// `locked`: the generator's own axis (E1-E3's protocol: the fit is EDSFit's on the true axis); else refined, as the room runs.
     private static func input(seed: UInt64, quantify: [String], fitOnly: [String] = [], fitTo: Double? = nil,
                               locked: Bool = true, sn: Bool = false,
-                              background: QuantificationMethod.Background? = .empiricalWithAlEdge) -> PooledQuantificationInput {
+                              background: QuantificationMethod.Background = .empiricalWithAlEdge) -> PooledQuantificationInput {
         var m = QuantificationMethod()
-        // The empirical continuum the pinned numbers were measured with (no longer the default); nil keeps the default.
-        if let background { m.background = background; m.estimator = .leastSquares }
+        // The empirical continuum the pinned numbers were measured with (no longer the default).
+        m.background = background; m.estimator = .leastSquares
         m.elements = quantify.map { .init(symbol: $0, role: .quantify, isManual: false) } + fitOnly.map { .init(symbol: $0, role: .fitOnly, isManual: false) }
         m.beamEnergyKeV = fx.beam
         m.absorptionCorrection = false
@@ -133,21 +133,21 @@ struct SpectroscopyFitRangeTests {
         }
     }
 
-    /// SpectroKit#156: the DEFAULT method (eXSpy's polynomial since #156) on the same Al-free 80 keV pool stops at 20 keV like the
+    /// SpectroKit#156: eXSpy's polynomial, chosen, on the same Al-free 80 keV pool stops at 20 keV like the
     /// empirical continuum. Band: the sixth-order polynomial reads Ti high here, as eXSpy's own model does: exSpy 0.3.2's line shapes
     /// with a sixth-order polynomial and non-negative areas over 0.2-20 keV read the noise-free expected counts' Ti as 3594.5 (planted
     /// 3000; a Python run for #159); over the whole 80 keV axis the same model reads 0, which is why the default range stops at 20 keV.
     /// Each seed is held to 3594.5 within 3 of its own sigma (the counting scatter; the kit's escape and sum columns are the model
     /// difference). Mutation: `FitRangeChoice` giving the polynomial the whole axis again - red (range and Ti).
-    @Test func testP1bTheDefaultPolynomialStopsAt20keVAndReadsTiAsExSpysModelDoes() throws {
+    @Test func testP1bThePolynomialStopsAt20keVAndReadsTiAsExSpysModelDoes() throws {
         for seed in Self.fx.seeds {
-            let q = try PooledQuantifier.run(Self.input(seed: seed, quantify: Self.fx.listedSeven, background: nil), tables: nil)
+            let q = try PooledQuantifier.run(Self.input(seed: seed, quantify: Self.fx.listedSeven, background: .wholeRangePolynomial6), tables: nil)
             #expect(q.method.background == .wholeRangePolynomial6)
             #expect(q.fitRange.source == .defaultLimit)
             #expect(q.fitRange.toKeV == 20)
             #expect(q.fit.backgroundLabel.hasPrefix("background: polynomial order 6"), "\(q.fit.backgroundLabel)")
             let ti = try Self.row(q, "Ti")
-            print(String(format: "FITRANGE-DEFAULT seed %llu Ti %.3f +- %.3f", seed, ti.net, ti.sigma))
+            print(String(format: "FITRANGE-POLYNOMIAL seed %llu Ti %.3f +- %.3f", seed, ti.net, ti.sigma))
             #expect(abs(ti.net - 3594.5) <= 3 * ti.sigma, "seed \(seed): Ti \(ti.net) +- \(ti.sigma)")
         }
     }
@@ -160,7 +160,7 @@ struct SpectroscopyFitRangeTests {
         let old = try #require(QuantificationMethod.decode(stored))
         #expect(old.canonicalJSON == stored)
         #expect(old.hash == "c979f4462a1a763e24b8d31e8bb8664067d203cc90de0f4622983b045122239c")
-        var input = Self.input(seed: Self.fx.seeds[0], quantify: Self.fx.listedSeven, background: nil)
+        var input = Self.input(seed: Self.fx.seeds[0], quantify: Self.fx.listedSeven, background: .wholeRangePolynomial6)
         var m = old
         m.elements = input.method.elements; m.beamEnergyKeV = Self.fx.beam; m.absorptionCorrection = false; m.lockEnergyAxis = true
         input.method = m

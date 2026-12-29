@@ -34,7 +34,7 @@ let proposal = try ElementProposer().propose(counts: counts.map { Double($0) }, 
 let found = proposal.proposed.map(\.element)
 print("proposed elements:", found.joined(separator: " "))
 
-// 3. Quantify them: a least-squares fit with a computed k-factor, atomic percent with sigma.
+// 3. Quantify them: a maximum-likelihood fit with a computed k-factor, atomic percent with sigma.
 var method = QuantificationMethod()
 method.elements = found.map { .init(symbol: $0, role: .quantify, isManual: false) }
 method.beamEnergyKeV = beamKeV

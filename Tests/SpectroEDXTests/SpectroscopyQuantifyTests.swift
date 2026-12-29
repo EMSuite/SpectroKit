@@ -192,8 +192,11 @@ struct SpectroscopyQuantifyTests {
         #expect(why.contains("density"), "\(why)")
     }
 
-    /// An oxide on exSpy's mean density is warned about, with O named; the typed density takes the warning away and corrects O upwards.
-    @Test func testAnOxideWithoutADensityIsWarnedAbout() throws {
+    /// An oxide on exSpy's mean density is warned about, with O and the density named, whether that is below the handbook's (MgO 3.58 g/cm^3) or above it
+    /// (Fe3O4 5.17); the result says both as values (SpectroKit#172). The typed density takes the warning away and moves O the way the density moved.
+    /// Mutation: "too low" back in the text, or the fields left empty - red.
+    @Test(arguments: [("Mg", 1e6, 5e5, 3.58, false), ("Fe", 1e6, 1.5e5, 5.17, true)])
+    func testAnOxideWithoutADensityIsWarnedAbout(_ metal: String, _ metalCounts: Double, _ oxygenCounts: Double, _ handbook: Double, _ isTooDense: Bool) throws {
         let image = try Self.image()
         let axis = image.energyAxis
         func gaussian(_ line: String, _ area: Double) throws -> [Double] {
@@ -205,18 +208,25 @@ struct SpectroscopyQuantifyTests {
                 return height * exp(-0.5 * z * z)
             }
         }
-        let mg = try gaussian("Mg_Ka", 1e6), o = try gaussian("O_Ka", 5e5)
-        var m = Self.method(elements: [("Mg", .quantify), ("O", .quantify)])
+        let main = try gaussian(metal + "_Ka", metalCounts), o = try gaussian("O_Ka", oxygenCounts)
+        var m = Self.method(elements: [(metal, .quantify), ("O", .quantify)])
         m.background = .wholeRangePolynomial6; m.estimator = .leastSquares; m.lockEnergyAxis = true; m.thickness = .init(nanometres: 100, sigmaNanometres: 0)
-        var input = PooledQuantificationInput(counts: zip(mg, o).map { (a: Double, b: Double) -> UInt64 in UInt64((a + b + 100).rounded()) }, axis: axis, method: m, metadata: Self.veloxMetadata(from: image.metadata),
-                                              regionName: "MgO", pixelCount: 1)
+        var input = PooledQuantificationInput(counts: zip(main, o).map { (a: Double, b: Double) -> UInt64 in UInt64((a + b + 100).rounded()) }, axis: axis, method: m, metadata: Self.veloxMetadata(from: image.metadata),
+                                              regionName: metal + "O", pixelCount: 1)
         let rule = try PooledQuantifier.run(input, tables: Self.tables)
-        #expect(rule.warnings.contains { $0.contains("with O as a gas") }, "\(rule.warnings) \(rule.footerLines)")
-        input.method.densityGPerCm3 = 3.58
+        let taken = try #require(rule.absorptionDensity)
+        #expect(taken.source == .meanOfElements && taken.gases == ["O"] && taken.isDoubtful)
+        #expect((taken.gPerCm3 > handbook) == isTooDense, "\(taken.gPerCm3) g/cm3, handbook \(handbook)")
+        let warning = try #require(rule.warnings.first { $0.contains("with O as a gas") }, "\(rule.warnings) \(rule.footerLines)")
+        #expect(warning.contains(String(format: "%.3g g/cm", taken.gPerCm3)) && warning.contains("higher or lower"), "\(warning)")
+        #expect(warning.hasSuffix("Type the specimen's density"), "the EDS room looks for these words: \(warning)")
+        input.method.densityGPerCm3 = handbook
         let typed = try PooledQuantifier.run(input, tables: Self.tables)
         #expect(!typed.warnings.contains { $0.contains("as a gas") }, "\(typed.warnings)")
+        #expect(typed.absorptionDensity == .init(gPerCm3: handbook, source: .typed) && typed.absorptionDensity?.isDoubtful == false)
         func oxygen(_ r: PooledQuantification) throws -> Double { try #require(r.rows.first { $0.element == "O" }?.atomicPercent) }
-        #expect(try oxygen(typed) > oxygen(rule) + 1)
+        let moved = try oxygen(typed) - oxygen(rule)
+        #expect(isTooDense ? moved < 0 : moved > 1, "O by \(moved) at%")
     }
 
     @Test func testARunWithoutABeamEnergyOrElementsIsRefused() throws {

@@ -242,7 +242,7 @@ struct DemoEDXPoolTests {
         #expect(a.misfitFactor < 1.05 && !right.footerLines.contains { $0.contains("enlarged") })
         #expect(b.misfitFactor > 3 && b.sigma > 3 * a.sigma)
         #expect(wrong.footerLines.contains { $0.contains("enlarged where the fit is bad") && $0.contains("Mg") }, "\(wrong.footerLines)")
-        #expect(wrong.warnings.contains { $0.contains("misses the spectrum by more than its noise") && $0.contains("Mg") }, "\(wrong.warnings)")
+        #expect(wrong.warnings.contains { $0.contains("by more than its noise") && $0.contains("Mg") }, "\(wrong.warnings)")
         let counting = try #require(b.atomicTerms)[.counting], before = try #require(a.atomicTerms)[.counting]
         #expect(counting * b.atomicPercent! > 3 * before * a.atomicPercent!)
     }
@@ -269,7 +269,7 @@ struct DemoEDXPoolTests {
                 return y + UInt64((area * c.axis.scale / (width * 2.5066) * exp(-0.5 * pow((e - peak) / width, 2))).rounded())
             }
             let q = try PooledQuantifier.run(i, tables: Self.tables), si = try #require(q.rows.first { $0.element == "Si" })
-            let warned = q.warnings.contains { $0.contains("misses the spectrum by more than its noise") && $0.contains("Si") }
+            let warned = q.warnings.contains { $0.contains("by more than its noise") && $0.contains("Si") }
             Self.say(String(format: "modest fault %.0f at %.2f keV: Si %.0f +- %.0f, factor %.2f, chi2 %.2f, warned %d", area, peak, si.net, si.sigma, si.misfitFactor, q.quality, warned ? 1 : 0))
             #expect(warned == (area > 0), "\(area) at \(peak): \(q.warnings)")
         }
