@@ -152,6 +152,56 @@ struct SpectroscopyFitRangeTests {
         }
     }
 
+    /// The default fit (SpectroKit#60) on the same Al-free pools: the material it was not chosen on. Ti stays within the scatter of its counts where exSpy's
+    /// polynomial reads 3594. Mutation: the smooth background with least squares - red.
+    @Test func testP1cTheDefaultFitReadsTiRight() throws {
+        var values: [Double] = [], sigmas: [Double] = []
+        for seed in Self.fx.seeds {
+            var i = Self.input(seed: seed, quantify: Self.fx.listedSeven)
+            i.method.background = QuantificationMethod().background; i.method.estimator = QuantificationMethod().estimator
+            let ti = try Self.row(PooledQuantifier.run(i, tables: nil), "Ti")
+            print(String(format: "FITRANGE-DEFAULT seed %llu Ti %.3f +- %.3f", seed, ti.net, ti.sigma))
+            #expect(abs(ti.net - 3000) <= 3 * ti.sigma, "seed \(seed): Ti \(ti.net) +- \(ti.sigma)")
+            values.append(ti.net); sigmas.append(ti.sigma)
+        }
+        let mean = values.reduce(0, +) / Double(values.count), sigma = sigmas.reduce(0, +) / Double(sigmas.count)
+        #expect(abs(mean - 3000) < sigma, "mean Ti \(mean) +- \(sigma)")
+    }
+
+    /// The price of a smooth curve: it takes up part of a line that nobody listed (docs/parity.md, "The background under the lines"). Of 3000 counts of
+    /// Si K-alpha left out of the list it takes 35 % in the channels of the line (one FWHM either side) and 92 % over 0.6 keV either side; exSpy's polynomial 8
+    /// and 61 %. Noise-free. The unlisted-line check names Si with both.
+    @Test func testAForgottenLineGoesPartlyIntoTheBackground() throws {
+        func share(_ change: (inout QuantificationMethod) -> Void) throws -> [Double] {
+            func background(_ si: Double) throws -> [Double] {
+                let axis = Self.fx.axis
+                var mu = Self.fx.continuum, areas = Self.fx.areas
+                areas = areas.filter { !$0.key.hasPrefix("Si_") }; areas["Si_Ka"] = si
+                let model = EDSLineModel.build(elements: Self.fx.planted, axis: axis, beamEnergy: Self.fx.beam, resolutionMnKaEV: Self.fx.fwhmMnKa, escapePeaks: false)
+                for g in model.groups { if let area = areas[g.id] {
+                    let col = EDSLineModel.column(of: g.lines, energies: (0..<axis.size).map { axis.energy(ofChannel: $0) }, scale: axis.scale)
+                    for i in mu.indices { mu[i] += area * col[i] }
+                } }
+                var i = Self.input(seed: 1, quantify: Self.fx.listedSeven.filter { $0 != "Si" })
+                change(&i.method)
+                i.counts = mu.map { UInt64($0.rounded()) }
+                let q = try PooledQuantifier.run(i, tables: nil)
+                if si > 0 {
+                    let check = UnlistedLineChecker.check(proposal: try UnlistedLineChecker.propose(counts: i.counts.map { Double($0) }, quantification: q),
+                                                          input: i, quantification: q)
+                    print("FITRANGE-NAMED \(check.names)")
+                    #expect(check.names.contains("Si"), "\(check.summary)")
+                }
+                return [0.04, 0.08, 0.6].map { w in (0..<axis.size).filter { abs(axis.energy(ofChannel: $0) - 1.74) < w }.reduce(0) { $0 + q.plotBackground[$1] } }
+            }
+            return try zip(background(3000), background(0)).map { ($0 - $1) / 3000 }
+        }
+        let smooth = try share { $0.background = QuantificationMethod().background; $0.estimator = QuantificationMethod().estimator }
+        let polynomial = try share { $0.background = .wholeRangePolynomial6 }
+        print("FITRANGE-FORGOTTEN Si: smooth \(smooth), polynomial \(polynomial)")
+        #expect(abs(smooth[1] - 0.35) < 0.05 && smooth[1] > polynomial[1], "smooth \(smooth), polynomial \(polynomial)")
+    }
+
     /// SpectroKit#156, replay: a method recorded before the default changed (version 1) with the polynomial and no typed range fit
     /// the whole axis, and still does; it decodes with its bytes and hash. A new method (version 2) with the polynomial stops at
     /// 20 keV. Mutation: `FitRangeChoice` ignoring the version - red (the stored method stops at 20 keV).

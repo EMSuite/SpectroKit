@@ -112,7 +112,7 @@ package nonisolated enum PoissonMLFit {
         // `start` (a design without free columns): the areas to begin the iteration at. `near`: only where the first solve looks first.
         var cur = start.flatMap { $0.count == n.cols && f.cols == 0 && $0.allSatisfy(\.isFinite)
             ? LeastSquaresFit.Solution(nonNegative: $0, free: [], iterations: 0, converged: true) : nil } ?? LeastSquaresFit.solve(
-            nonNegative: nAll, free: fAll, y: target, rowWeights: y.map { 1 / max($0, 1) } + ones, near: near)
+            nonNegative: nAll, free: fAll, y: target, rowWeights: y.map { 1 / max($0, 1) } + ones, near: near, isCondensed: penalty != nil)
         var x = cur.nonNegative, b = cur.free
         var mus = mu(x, b)
         // What the iteration lowers: the deviance, plus the penalty when there is one.
@@ -124,7 +124,7 @@ package nonisolated enum PoissonMLFit {
         while iterations < settings.maxIterations {
             iterations += 1
             let w = mus.map { 1 / max($0, settings.muFloor) } + ones
-            cur = LeastSquaresFit.solve(nonNegative: nAll, free: fAll, y: target, rowWeights: w, near: cur.nonNegative)
+            cur = LeastSquaresFit.solve(nonNegative: nAll, free: fAll, y: target, rowWeights: w, near: cur.nonNegative, isCondensed: penalty != nil)
             var alpha = 1.0
             var accepted = false
             var xNew = x, bNew = b, musNew = mus, devNew = dev

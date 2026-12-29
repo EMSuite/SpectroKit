@@ -154,7 +154,7 @@ package nonisolated struct LinearDesign: Sendable {
             n = n.stacked(on: rows); y += [Double](repeating: 0, count: rows.rows)
             f = f.stacked(on: ColumnMatrix(rows: rows.rows, cols: f.cols))
         }
-        let s = LeastSquaresFit.solve(nonNegative: n, free: f, y: y, near: near ?? start)
+        let s = LeastSquaresFit.solve(nonNegative: n, free: f, y: y, near: near ?? start, isCondensed: penalty != nil)
         var mu = n.times(s.nonNegative)
         if f.cols > 0 { let g = f.times(s.free); for i in mu.indices { mu[i] += g[i] } }
         return (s, y.indices.reduce(0.0) { $0 + (y[$1] - mu[$1]) * (y[$1] - mu[$1]) })

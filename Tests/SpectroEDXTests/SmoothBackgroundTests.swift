@@ -28,8 +28,8 @@ struct SmoothBackgroundTests {
 
     // MARK: What it is for
 
-    /// Mg beside 170 to 330 times as much Al K-alpha, noise-free, with a tail on the Al line that the fit does not model. Measured: +1.5 (L5), +0.6 (recipe A),
-    /// -8.5 (matrix map) and +1.6 % (absorption truth); exSpy's polynomial with least squares reads +73 to +77 %.
+    /// Mg beside 170 to 330 times as much Al K-alpha, noise-free, with a tail on the Al line that the fit does not model. Measured: -0.2 (L5), +1.6 (recipe A),
+    /// -6.4 (matrix map) and +1.6 % (absorption truth); exSpy's polynomial with least squares reads +73 to +77 %.
     @Test(arguments: ["L5", "M_A", "M_matrix", "absorption-truth"])
     func aLittleMgBesideMuchAlIsRight(_ name: String) throws {
         let (c, q) = try Self.pool(name)
@@ -39,6 +39,19 @@ struct SmoothBackgroundTests {
         #expect(abs(mg) <= 0.12, "\(name): Mg \(mg)")
         #expect(before > 0.6, "\(name): with the polynomial \(before)")
         #expect(q.fit.exit == "converged")
+    }
+
+    /// The matrix map holds 138 counts of Ga L-alpha at 1.10 keV; nobody listing Ga costs Mg another 8 %: -14 % where it reads -6 % with Ga. With the smooth curve
+    /// and least squares in place of maximum likelihood, Mg is always warned about.
+    @Test func anUnlistedNeighbourAndTheOtherEstimator() throws {
+        let (c, q) = try Self.pool("M_matrix") { $0.method.elements.removeAll { $0.symbol == "Ga" } }
+        let (_, old) = try Self.pool("M_matrix") { $0.method.elements.removeAll { $0.symbol == "Ga" }; $0.method.background = .wholeRangePolynomial6; $0.method.estimator = .leastSquares }
+        DemoEDXPoolTests.say(String(format: "M_matrix without Ga: Mg %+.4f, polynomial %+.4f", Self.mgError(c, q), Self.mgError(c, old)))
+        #expect(abs(Self.mgError(c, q) + 0.144) < 0.02)
+        #expect(old.warnings.contains { $0.contains("The default fit comes closer for Mg beside Al") }, "\(old.warnings)")
+        let (d, squares) = try Self.pool("M_A") { $0.method.estimator = .leastSquares }
+        #expect(Self.mgError(d, squares) < -0.2)
+        #expect(squares.warnings.contains { $0.hasPrefix("Mg lies on the low-energy side of Al") && $0.contains("can move Mg by more than its") }, "\(squares.warnings)")
     }
 
     /// Strong lines do not move: alloys with much Mg stay within 2 %. A little Si beside much Al stays low, by 10 to 11 %, less than with exSpy's
@@ -125,7 +138,9 @@ struct SmoothBackgroundTests {
             // Every channel's share of the total, rounded with what is left over carried on: whole counts, as sparse as real ones.
             var carried = 0.0
             i.counts = c.expected.map { carried += $0 * total / all; let whole = carried.rounded(.down); carried -= whole; return UInt64(whole) }
-            guard let q = try? PooledQuantifier.run(i, tables: DemoEDXPoolTests.tables) else { continue }        // a refusal with a reason is an answer too
+            guard let q = try? PooledQuantifier.run(i, tables: DemoEDXPoolTests.tables) else {        // a refusal with a reason is an answer for a few counts
+                #expect(total < 200, "\(total) counts are refused"); continue
+            }
             #expect(q.fit.values.allSatisfy { $0.isFinite && $0 >= 0 }, "\(total) counts: \(q.fit.values)")
         }
     }

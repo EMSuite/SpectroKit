@@ -181,7 +181,8 @@ public nonisolated struct PooledQuantification: Sendable {
     /// nil when at% was computed; the reason otherwise.
     public var abundanceRefusal: String?
     public var absorption: AbsorptionStatus
-    /// The density in the absorption correction; nil where none was applied or no composition came out.
+    /// The density in the absorption correction; nil where none was applied, or where it needs a composition (the elements' mean) and none came out.
+    /// A typed density is given also without a composition.
     public var absorptionDensity: AbsorptionDensity? = nil
     public var warnings: [String]
     /// "chi2_red 1.04 (Pearson)" or "reduced deviance 1.02".
@@ -329,7 +330,8 @@ public nonisolated enum PooledQuantifier {
         // model is known only then), and its place in `warnings`.
         var deadLayerNote: (text: String, at: Int)?
         if policy.fit.continuumDeadLayer != nil, deadLayerTable == nil {
-            warnings.append("the Si dead-layer term applies to the continuum background only; not used with the polynomial background")
+            let used = method.background == .flexible ? "smooth" : "polynomial"
+            warnings.append("the Si dead-layer term applies to the continuum background only; not used with the \(used) background")
         }
         if let d = policy.fit.continuumDeadLayer, let table = deadLayerTable {
             if let t = d.microns { deadLayerMicrons = t }
@@ -565,7 +567,8 @@ public nonisolated enum PooledQuantifier {
         footer.append(sigmaFitLine(label: qualityLabel, value: quality))   // the fit's own misfit, stated beside the scope (no bar, no colour)
         if let l = misfitLine(rows, label: qualityLabel) { footer.append(l) }
         warnings += misfitWarnings(rows, label: qualityLabel, quality: quality)
-            + weakNeighbourWarnings(rows: rows, fit: fit, policy: policy.fit, axis: axis, background: plotBackground, isSmooth: method.background == .flexible)
+            + weakNeighbourWarnings(rows: rows, fit: fit, policy: policy.fit, axis: axis, background: plotBackground,
+                                    isSmooth: method.background == .flexible && method.estimator == .poissonMaximumLikelihood)
         if let k = kSet {
             footer.append("k: \(k.source) (\(k.date)); \(sigmaKDescription(k))")
             if let r = referenceName { footer.append("k-free ratio: net / net(\(r))") }
@@ -694,7 +697,9 @@ public nonisolated enum PooledQuantifier {
     /// A weak quantified line on the low-energy side of a line at least 50 times stronger and within 4 FWHM of it: the background and the strong line's tail
     /// decide its area, not the counts. On the simulated AlMgSi pools (Mg 0.6 at%, Al K-alpha 300 times stronger; noise-free) Mg K-alpha reads +73 to +77 %
     /// with the polynomial background and -16 to -43 % with the continuum split at the Al K edge (SpectroKit#60): these always warn. The smooth background
-    /// reads -9 to +2 % there, and warns only where its own error (`smoothBackgroundError`) is more than the line's sigma: with many counts.
+    /// fitted by maximum likelihood reads -9 to +2 % there (-14 % on the pool that holds Ga, when Ga is
+    /// not listed), and warns only where its own error (`smoothBackgroundError`) is more than the line's sigma: with many counts.
+    /// Fitted by least squares it reads 27 to 38 % too low, so `isSmooth` is false then and the warning always shows.
     package static func weakNeighbourWarnings(rows: [PooledQuantification.Row], fit: EDSFitResult, policy: FitPolicy, axis: EnergyAxis, background: [Double],
                                               isSmooth: Bool) -> [String] {
         let noted = fit.warnings.contains(ContinuumForm.weakLineBiasNote)         // the continuum fits have their own note for Mg and Si beside Al
@@ -721,7 +726,8 @@ public nonisolated enum PooledQuantifier {
                                       100 * smoothBackgroundError, error)
             }
             return place + "the background "
-                + "model\(policy.lineTail == nil ? " and the tail of the \(name) line" : "") can move \(row.element) by more than its \u{03C3}. The default background is closer here"
+                + "model\(policy.lineTail == nil ? " and the tail of the \(name) line" : "") can move \(row.element) by more than its \u{03C3}"
+                + (row.element == "Mg" && name == "Al" ? ". The default fit comes closer for Mg beside Al" : "")
         }
     }
 

@@ -134,7 +134,7 @@ public nonisolated struct FlexibleContinuum: Sendable, Equatable {
     }
 
     /// Counts per channel that stand for the background alone: the running minimum over 1.5 line widths to either side of the counts smoothed over
-    /// one, smoothed again; half a count at least. The penalty depends on its fourth root, so a factor of 2 here is 19 % in the width h.
+    /// one, smoothed again; half a count at least, so that an empty stretch asks for a stiff curve and not for one of no stiffness. The penalty depends on its fourth root, so a factor of 2 here is 19 % in the width h.
     package static func backgroundLevel(energies: [Double], counts: [Double], resolutionMnKaEV r: Double, scale: Double) -> [Double] {
         let n = min(energies.count, counts.count)
         let widths = (0..<n).map { max((XRayLines.fwhm(resolutionMnKaEV: r, atEnergy: energies[$0]) ?? r / 1000) / scale, 1) }

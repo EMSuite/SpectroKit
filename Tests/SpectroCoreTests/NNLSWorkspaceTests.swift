@@ -103,6 +103,30 @@ struct NNLSWorkspaceTests {
         }
     }
 
+    /// The condensed search (one row per column) finds the same minimum as the search on all channels; without being asked nothing is condensed; and two
+    /// columns too close for scalar products are left to the full search. Mutation: the limit 1e-8 on the squared pivot left out - red (the last part).
+    @Test func theCondensedSearchFindsTheSameMinimum() throws {
+        for seed in 1...12 as ClosedRange<UInt64> {
+            let p = Self.problem(seed: seed, m: 700, lines: 24, poly: 3)
+            let full = LeastSquaresFit.solve(nonNegative: p.n, free: p.f, y: p.y, rowWeights: p.weights)
+            let short = LeastSquaresFit.solve(nonNegative: p.n, free: p.f, y: p.y, rowWeights: p.weights, isCondensed: true)
+            func misfit(_ s: LeastSquaresFit.Solution) -> Double {
+                let a = p.n.times(s.nonNegative), b = p.f.times(s.free)
+                return p.y.indices.reduce(0.0) { sum, i in let d = p.y[i] - a[i] - b[i]; return sum + p.weights[i] * d * d }
+            }
+            #expect(abs(misfit(short) / misfit(full) - 1) < 1e-9, "seed \(seed)")
+            #expect(short.nonNegative.allSatisfy { $0 >= 0 })
+        }
+        let n = 60, line = (0..<n).map { i -> Double in let d = Double(i - 30) / 5; return exp(-0.5 * d * d) }
+        func design(_ shift: Double) -> ColumnMatrix {
+            var second = line; second[10] += shift
+            return ColumnMatrix(columns: [line, second].map { c in let l = c.reduce(0) { $0 + $1 * $1 }.squareRoot(); return c.map { $0 / l } })
+        }
+        #expect(FitLinearAlgebra.triangle(design(1e-7), line) == nil)
+        let short = try #require(FitLinearAlgebra.triangle(design(0.5), line))
+        #expect(short.a.rows == 3 && short.a.cols == 2)
+    }
+
     @Test func testInPlaceProductsMatchTheAllocatingOnes() {
         let (n, _, y, _) = Self.problem(seed: 3, m: 129, lines: 9, poly: 0)
         var x = (0..<n.cols).map { Double($0 % 3) * 1.5 }

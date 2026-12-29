@@ -38,9 +38,11 @@ package nonisolated enum LeastSquaresFit {
     /// `min || sqrt(w) (y - N x - F b) ||` over `x >= 0`, `b` free. `rowWeights` nil is the unweighted fit.
     /// `near`: the areas of a similar problem already solved (the same columns with other weights, or slightly moved ones). The search
     /// starts from them, not from 0. The minimum is the same one, solved on the same columns; only the way to it is shorter.
+    /// `isCondensed`: the search runs on `FitLinearAlgebra.triangle`, one row per column in place of one per channel. The
+    /// minimum is the same but for its last digits, so the fits that stored methods replay to the bit do not ask for it.
     package static func solve(
         nonNegative n: ColumnMatrix, free f: ColumnMatrix = ColumnMatrix(rows: 0, cols: 0),
-        y: [Double], rowWeights: [Double]? = nil, near: [Double]? = nil
+        y: [Double], rowWeights: [Double]? = nil, near: [Double]? = nil, isCondensed: Bool = false
     ) -> Solution {
         let m = y.count
         precondition(n.rows == m && (f.cols == 0 || f.rows == m))
@@ -88,6 +90,7 @@ package nonisolated enum LeastSquaresFit {
 
         var start: [Double]?
         if let near, near.count == n.cols, near.allSatisfy(\.isFinite) { start = active.map { max(near[$0], 0) * norms[$0] } }
+        if isCondensed, let short = FitLinearAlgebra.triangle(work, target) { work = short.a; target = short.y }
         let (xa, iterations, converged) = lawsonHanson(work, target, start: start)
         var x = [Double](repeating: 0, count: n.cols)
         for (k, j) in active.enumerated() { x[j] = xa[k] / norms[j] }
