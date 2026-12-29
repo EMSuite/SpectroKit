@@ -70,7 +70,7 @@ struct SpectroscopyQuantifyTests {
         #expect(!PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.006, listed: true).contains("listed"))
         // At few counts a right fit has more than 1.
         #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.13, rightFit: 1.146)
-            == "\u{03C3} is counting statistics alone where reduced deviance is 1.15 or less, what a right fit has at so few counts; this fit is at 1.13")
+            == "\u{03C3} is counting statistics alone where reduced deviance is 1.15 or less, what a right fit has with so few counts in many channels; this fit is at 1.13")
         #expect(PooledQuantifier.sigmaFitLine(label: "reduced deviance", value: 1.13, listed: true, rightFit: 1.146).contains("so few counts and the line is not listed below"))
     }
 

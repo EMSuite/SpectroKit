@@ -363,7 +363,7 @@ public nonisolated enum PooledQuantifier {
                     let probe = try EDSSumEscapeFit.run(counts: counts, axis: axis, settings: fitSettings,
                                                         model: SumEscapeModel(sumPeaks: true, parentCount: 1),
                                                         escapeRatioWarning: policy.fit.escapeRatioWarning, cancelled: cancelled)
-                    let misfit = method.estimator == .poissonMaximumLikelihood ? probe.fit.reducedDeviance : probe.fit.pearsonReducedChiSquared
+                    let misfit = method.estimator == .poissonMaximumLikelihood ? probe.fit.reducedDeviance / rightDeviance(probe.fit) : probe.fit.pearsonReducedChiSquared
                     let z = SumPeakRule.significance(probe, misfit: misfit)
                     let pair = probe.sumPeaks.first?.label ?? "no self pair in the fitted range"
                     var kept = false
@@ -605,7 +605,7 @@ public nonisolated enum PooledQuantifier {
     /// the sentence leaves them out. `rightFit`: what a right fit has instead of 1 (`rightDeviance`). The numbers are compared as they are shown.
     package static func sigmaFitLine(label: String, value: Double, listed: Bool = false, rightFit: Double = 1) -> String {
         let (name, suffix) = qualityParts(label), shown = formattedQuality(value), limit = formattedQuality(rightFit)
-        let counts = limit == "1.00" ? "1 or less" : "\(limit) or less, what a right fit has at so few counts"
+        let counts = limit == "1.00" ? "1 or less" : "\(limit) or less, what a right fit has with so few counts in many channels"
         let within = (Double(shown) ?? .infinity) <= (Double(limit) ?? 1)
         return "\u{03C3} is counting statistics alone where \(name) is \(counts)\(listed && within ? " and the line is not listed below" : ""); this fit is at \(shown)\(suffix)"
     }
@@ -658,7 +658,7 @@ public nonisolated enum PooledQuantifier {
         guard !grown.isEmpty else { return nil }
         let factors = grown.map { "\($0.element) \u{00D7}\(String(format: $0.misfitFactor >= 10 ? "%.0f" : "%.1f", $0.misfitFactor))" }.joined(separator: ", ")
         return "\u{03C3} enlarged where the fit is bad: \(factors) "
-            + "(\(label.hasSuffix(" (Pearson)") ? "\u{221A}\u{03C7}\u{00B2}\u{1D63} of the whole fit, as HyperSpy does" : "the root of the whole fit's reduced deviance over that of a right fit"), "
+            + "(\(label.hasSuffix(" (Pearson)") ? "\u{221A}\u{03C7}\u{00B2}\u{1D63} of the whole fit, as HyperSpy does" : "the root of (the whole fit's reduced deviance / a right fit's)"), "
             + "or \u{221A}\u{03C7}\u{00B2}\u{1D63} of the channels around the line where that is larger)"
     }
 

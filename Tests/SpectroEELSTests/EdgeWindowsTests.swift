@@ -513,8 +513,26 @@ struct EdgeWindowsTests {
         let r = try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, edgeWindows: windows)
         #expect(r.edgeBackgrounds?[0][1]?.a == 0 && (r.pixels[0][1].intensity ?? 0) > 0, "the premise")
         let said = r.fitWarnings(pixel: 0, edge: 1)
-        #expect(said.last?.hasPrefix("N K1: its background window holds no counts above zero") == true && !r.exponentAtBound(pixel: 0, edge: 1), "\(said)")
-        for edge in [0, 2] { #expect(!r.fitWarnings(pixel: 0, edge: edge).contains { $0.contains("no counts above zero") }) }
+        #expect(said.last?.hasPrefix("N K1: the fit found no background in its background window") == true && !r.exponentAtBound(pixel: 0, edge: 1), "\(said)")
+        for edge in [0, 2] { #expect(!r.fitWarnings(pixel: 0, edge: edge).contains { $0.contains("found no background") }) }
         #expect(r.fitWarnings(pixel: 1).isEmpty)
+
+        // Saved before the range was kept: the pixel's flag is set, for the empty window here, and no edge is named for its slope.
+        var kept = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as? [String: Any])
+        #expect(kept.removeValue(forKey: "exponentRange") != nil)
+        let old = try JSONDecoder().decode(EELSModelResult.self, from: JSONSerialization.data(withJSONObject: kept))
+        #expect(old.exponentRange == nil && old.exponentAtBound[0], "the premise")
+        #expect(old.fitWarnings(pixel: 0) == r.fitWarnings(pixel: 0) && edges.indices.allSatisfy { !old.exponentAtBound(pixel: 0, edge: $0) }, "\(old.fitWarnings(pixel: 0))")
+    }
+
+    /// Counts from which a dark reference was taken off can add up to less than nothing, with single channels above zero: no background is found there either.
+    @Test func testABackgroundWindowOfNoiseAroundZeroIsNamed() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let windows = defaultWindows()
+        var counts = clean.counts.map { $0.rounded() }
+        for k in 0 ..< axis.size where windows[1].backgroundEV.contains(axis.energy(ofChannel: k)) { counts[k] = k % 2 == 0 ? 3 : -4 }
+        let core = try CoreLossSpectrumImage(nx: 1, ny: 1, channels: axis.size, counts: counts, energyOffsetEV: 150, energyScaleEV: 0.75)
+        let r = try EELSModelFit.fit(coreLoss: core, edges: [.carbonK, .nitrogenK, .oxygenK], microscope: mic, edgeWindows: windows)
+        #expect(r.edgeBackgrounds?[0][1]?.a == 0 && r.fitWarnings(pixel: 0, edge: 1).last?.hasPrefix("N K1: the fit found no background in") == true, "\(r.fitWarnings(pixel: 0))")
     }
 }

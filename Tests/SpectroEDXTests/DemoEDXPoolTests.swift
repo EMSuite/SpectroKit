@@ -260,7 +260,7 @@ struct DemoEDXPoolTests {
 
     /// The maximum-likelihood fit of a weak spectrum, 20 counts per channel on average and most channels far below that: a right fit's deviance is 1.1 per
     /// channel, and its errors stay the counting errors. The counts are drawn from a fit's own model, so that the model is right. Red before: every sigma
-    /// enlarged by the root of that (SpectroKit#169).
+    /// enlarged by the root of that, 1.05 (SpectroKit#169).
     @Test func aRightFitOfFewCountsKeepsItsErrors() throws {
         var i = Self.input(Self.named("M_A"), noiseFree: true, policy: Self.withoutSumPeaks)
         i.method.estimator = .poissonMaximumLikelihood
@@ -271,8 +271,8 @@ struct DemoEDXPoolTests {
         let q = try PooledQuantifier.run(i, tables: Self.tables), right = PooledQuantifier.rightDeviance(q.fit)
         Self.say(String(format: "few counts: reduced deviance %.3f, a right fit's %.3f, factors %@", q.quality, right, q.rows.map { String(format: "%@ %.3f", $0.element, $0.misfitFactor) }.joined(separator: " ")))
         #expect(right > 1.02 && q.quality > 1.02 && abs(q.quality / right - 1) < 0.05, "\(q.quality) \(right)")
-        #expect(q.rows.allSatisfy { $0.misfitFactor < 1.05 } && !q.footerLines.contains { $0.contains("enlarged") }, "\(q.footerLines)")
-        #expect(q.footerLines.contains { $0.contains("what a right fit has at so few counts") }, "\(q.footerLines)")
+        #expect(q.rows.allSatisfy { $0.misfitFactor < 1.01 } && !q.footerLines.contains { $0.contains("enlarged") }, "\(q.footerLines)")
+        #expect(q.footerLines.contains { $0.contains("what a right fit has with so few counts in many channels") }, "\(q.footerLines)")
     }
 
     /// A fault beside one line in a fit that is good as a whole: the run itself leaves the listed line out of its sentence about counting statistics.
@@ -281,8 +281,9 @@ struct DemoEDXPoolTests {
         let c = Self.named("M_A"), width = 0.035
         var i = Self.input(c, noiseFree: false)
         i.counts = zip(i.counts.indices, c.expected).map { ch, y in
-            let e = c.axis.offset + c.axis.scale * Double(ch)
-            return UInt64((y + 2000 * c.axis.scale / (width * 2.5066) * exp(-0.5 * pow((e - 1.10) / width, 2))).rounded())
+            let z = (c.axis.offset + c.axis.scale * Double(ch) - 1.10) / width
+            let line = 2000 * c.axis.scale / (width * 2.5066) * exp(-0.5 * z * z)
+            return UInt64((y + line).rounded())
         }
         let q = try PooledQuantifier.run(i, tables: Self.tables)
         Self.say("one bad line: \(q.quality) " + q.footerLines.filter { $0.contains("\u{03C3}") }.joined(separator: " | "))

@@ -120,12 +120,13 @@ public struct EELSModelResult: Sendable, Codable {
     }
 
     /// Whether the background's exponent of one edge at one pixel ended on a bound of the range it was searched in. False where the background came out empty,
-    /// which has no slope. The joint fit has one background for all its edges and gives each the same answer; so does a result saved before `exponentRange` was kept.
+    /// which has no slope. The joint fit has one background for all its edges and gives each the same answer. A result with per-edge windows that was saved
+    /// before `exponentRange` was kept cannot tell which edge the pixel's flag is for, and says false for all.
     public func exponentAtBound(pixel: Int, edge: Int) -> Bool {
         guard pixels.indices.contains(pixel), edges.indices.contains(edge), exponentAtBound.indices.contains(pixel), exponentAtBound[pixel] else { return false }
         guard let own = edgeBackgrounds.map({ $0[pixel][edge] }) ?? backgrounds[pixel], own.a > 0 else { return false }
-        guard edgeBackgrounds != nil, let range = exponentRange else { return true }
-        return EELSModelFit.endsOnBound(own.r, of: range)
+        guard edgeBackgrounds != nil else { return true }
+        return exponentRange.map { EELSModelFit.endsOnBound(own.r, of: $0) } ?? false
     }
 
     /// What has to be said about one edge's intensity at one pixel, a sentence each, to be shown with the number:
@@ -156,7 +157,7 @@ public struct EELSModelResult: Sendable, Codable {
             out.append("\(name): the background's exponent ended on the limit of its range, so the \u{03C3} leaves the error of the slope "
                 + "out and can be far too small. Widen the background window")
         } else if let below = edgeBackgrounds?[pixel][edge], below.a <= 0, (value.intensity ?? 0) > 0 {
-            out.append("\(name): its background window holds no counts above zero, so no background was taken off, and the \u{03C3} leaves that out. "
+            out.append("\(name): the fit found no background in its background window, so none was taken off, and the \u{03C3} leaves that out. "
                 + "Widen the background window, or add up more pixels")
         }
         return out

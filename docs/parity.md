@@ -292,7 +292,7 @@ chance does not explain it (once in 1000 lines), because one missing line is los
 maximum-likelihood EDS fit is scaled by its reduced deviance, where HyperSpy scales no maximum-likelihood fit. The
 deviance of a right model is not always 1 per channel: a channel with 1 to 2 expected counts gives about 1.15, and a whole weak spectrum
 (20 counts per channel on average, most channels far below) 1.1. So the reduced deviance is first divided by that of a right fit
-(`PooledQuantifier.rightDeviance`, never below 1).
+(`PooledQuantifier.rightDeviance`, never below 1), here and where the sum peak is tested.
 
 **The rule has a limit.** It takes the misfit as random from channel to channel. A missing peak is not: with one planted on O K the
 intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 8440 ± 2995
@@ -303,12 +303,13 @@ blocks of channels; on the signal window the error of the extrapolated backgroun
 spectra: a broad bump that puts O K 34 % off is caught in 38 of 40, a peak under the background window and a sharp peak at few counts in
 40 of 40; the right model is warned about in at most 3 of 1000 per window (C, N, O, Al K, Ni and Cu L3, the last two with the short
 background windows that a neighbouring edge leaves). At few counts noise can drive the exponent onto a bound; the error then leaves the
-slope out and is too small, which has its own sentence, naming the edge (`exponentAtBound(pixel:edge:)`). A background window without a
-count above zero under an edge that has some gets one too: no background is taken off there, and the error leaves that out. A pixel without
-counts gets none. A fault that looks
+slope out and is too small, which has its own sentence, naming the edge (`exponentAtBound(pixel:edge:)`). A background window in
+which the fit finds no background, empty or with counts that add up to nothing, gets one too when its edge has counts: nothing is taken
+off there, and the error leaves that out. A pixel without counts gets none. A fault that looks
 like background or like the edge itself cannot be seen in χ² and gets no warning. The MLLS fit has the enlarged error but no warning of
 its own. Tests: `DemoEDXPoolTests.aWrongModelHasALargeSigma`, `aModestFaultIsWarnedAbout`, `EdgeWindowsTests.testAWrongModelHasALargeSigma`,
-`testTheWarningFindsWrongModelsAndLeavesRightOnesAlone`; for the right model the scatter test (`testIntensityStdMatchesTheScatter`) holds as before.
+`testTheWarningFindsWrongModelsAndLeavesRightOnesAlone`, `testAnEmptyBackgroundWindowUnderAnEdgeIsNamed`,
+`testOneSentenceForBothWindowsOfAnEdge`, `DemoEDXPoolTests.aRightFitOfFewCountsKeepsItsErrors`; for the right model the scatter test (`testIntensityStdMatchesTheScatter`) holds as before.
 
 ## How far the EELS cross sections may be off
 
