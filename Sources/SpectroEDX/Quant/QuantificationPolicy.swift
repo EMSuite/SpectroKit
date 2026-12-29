@@ -364,7 +364,7 @@ public nonisolated struct QuantificationPolicy: Sendable, Equatable, Codable {
     }
 
     /// The footer line for a non-default policy: every field that differs from the default, `path = value`, sorted by path. A field
-    /// that is nil (`fallbackReference`, `continuumEfficiency`) while the default has a value is named as `path = nil`; an array is
+    /// that is nil while the default has a value (none today) is named as `path = nil`; an array is
     /// written `[5, 4]`, a Bool `true` or `false`. nil for the default.
     public var footerLine: String? {
         guard !isDefault else { return nil }

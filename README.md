@@ -138,7 +138,7 @@ validation: none (agreement with exSpy is not validation)
 The planted line areas are 24000 : 12000 : 6000 counts; the fit's net counts are `result.rows[].net`. The
 atomic percentages are those areas divided by computed k-factors (Bote-Salvat cross sections, Krause fluorescence yields, the
 EPQ detector efficiency), which are not validated; the sigma combines the counting statistics with a 20 % uncertainty on each
-k-factor. A computed k covers K lines only: for an element whose only line in range is an L or M line the result says so
+k-factor but the reference element's (the strongest line, here Mg). A computed k covers K lines only: for an element whose only line in range is an L or M line the result says so
 instead of giving a percentage (`abundanceRefusal`), and you may type a k-factor (`QuantificationMethod.typedK`).
 
 ## Quick start: EELS thickness
