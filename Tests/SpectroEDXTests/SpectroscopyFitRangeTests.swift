@@ -80,10 +80,10 @@ struct SpectroscopyFitRangeTests {
     /// `locked`: the generator's own axis (E1-E3's protocol: the fit is EDSFit's on the true axis); else refined, as the room runs.
     private static func input(seed: UInt64, quantify: [String], fitOnly: [String] = [], fitTo: Double? = nil,
                               locked: Bool = true, sn: Bool = false,
-                              background: QuantificationMethod.Background? = .empiricalWithAlEdge) -> PooledQuantificationInput {
+                              background: QuantificationMethod.Background = .empiricalWithAlEdge) -> PooledQuantificationInput {
         var m = QuantificationMethod()
-        // The empirical continuum the pinned numbers were measured with (no longer the default, #156); nil keeps the default.
-        if let background { m.background = background }
+        // The empirical continuum the pinned numbers were measured with (no longer the default).
+        m.background = background; m.estimator = .leastSquares
         m.elements = quantify.map { .init(symbol: $0, role: .quantify, isManual: false) } + fitOnly.map { .init(symbol: $0, role: .fitOnly, isManual: false) }
         m.beamEnergyKeV = fx.beam
         m.absorptionCorrection = false
@@ -133,23 +133,73 @@ struct SpectroscopyFitRangeTests {
         }
     }
 
-    /// SpectroKit#156: the DEFAULT method (eXSpy's polynomial since #156) on the same Al-free 80 keV pool stops at 20 keV like the
+    /// SpectroKit#156: eXSpy's polynomial, chosen, on the same Al-free 80 keV pool stops at 20 keV like the
     /// empirical continuum. Band: the sixth-order polynomial reads Ti high here, as eXSpy's own model does: exSpy 0.3.2's line shapes
     /// with a sixth-order polynomial and non-negative areas over 0.2-20 keV read the noise-free expected counts' Ti as 3594.5 (planted
     /// 3000; a Python run for #159); over the whole 80 keV axis the same model reads 0, which is why the default range stops at 20 keV.
     /// Each seed is held to 3594.5 within 3 of its own sigma (the counting scatter; the kit's escape and sum columns are the model
     /// difference). Mutation: `FitRangeChoice` giving the polynomial the whole axis again - red (range and Ti).
-    @Test func testP1bTheDefaultPolynomialStopsAt20keVAndReadsTiAsExSpysModelDoes() throws {
+    @Test func testP1bThePolynomialStopsAt20keVAndReadsTiAsExSpysModelDoes() throws {
         for seed in Self.fx.seeds {
-            let q = try PooledQuantifier.run(Self.input(seed: seed, quantify: Self.fx.listedSeven, background: nil), tables: nil)
+            let q = try PooledQuantifier.run(Self.input(seed: seed, quantify: Self.fx.listedSeven, background: .wholeRangePolynomial6), tables: nil)
             #expect(q.method.background == .wholeRangePolynomial6)
             #expect(q.fitRange.source == .defaultLimit)
             #expect(q.fitRange.toKeV == 20)
             #expect(q.fit.backgroundLabel.hasPrefix("background: polynomial order 6"), "\(q.fit.backgroundLabel)")
             let ti = try Self.row(q, "Ti")
-            print(String(format: "FITRANGE-DEFAULT seed %llu Ti %.3f +- %.3f", seed, ti.net, ti.sigma))
+            print(String(format: "FITRANGE-POLYNOMIAL seed %llu Ti %.3f +- %.3f", seed, ti.net, ti.sigma))
             #expect(abs(ti.net - 3594.5) <= 3 * ti.sigma, "seed \(seed): Ti \(ti.net) +- \(ti.sigma)")
         }
+    }
+
+    /// The default fit (SpectroKit#60) on the same Al-free pools: the material it was not chosen on. Ti stays within the scatter of its counts where exSpy's
+    /// polynomial reads 3594. Mutation: the smooth background with least squares - red.
+    @Test func testP1cTheDefaultFitReadsTiRight() throws {
+        var values: [Double] = [], sigmas: [Double] = []
+        for seed in Self.fx.seeds {
+            var i = Self.input(seed: seed, quantify: Self.fx.listedSeven)
+            i.method.background = QuantificationMethod().background; i.method.estimator = QuantificationMethod().estimator
+            let ti = try Self.row(PooledQuantifier.run(i, tables: nil), "Ti")
+            print(String(format: "FITRANGE-DEFAULT seed %llu Ti %.3f +- %.3f", seed, ti.net, ti.sigma))
+            #expect(abs(ti.net - 3000) <= 3 * ti.sigma, "seed \(seed): Ti \(ti.net) +- \(ti.sigma)")
+            values.append(ti.net); sigmas.append(ti.sigma)
+        }
+        let mean = values.reduce(0, +) / Double(values.count), sigma = sigmas.reduce(0, +) / Double(sigmas.count)
+        #expect(abs(mean - 3000) < sigma, "mean Ti \(mean) +- \(sigma)")
+    }
+
+    /// The price of a smooth curve: it takes up part of a line that nobody listed (docs/parity.md, "The background under the lines"). Of 3000 counts of
+    /// Si K-alpha left out of the list it takes 35 % in the channels of the line (one FWHM either side) and 92 % over 0.6 keV either side; exSpy's polynomial 8
+    /// and 61 %. Noise-free. The unlisted-line check names Si with both.
+    @Test func testAForgottenLineGoesPartlyIntoTheBackground() throws {
+        func share(_ change: (inout QuantificationMethod) -> Void) throws -> [Double] {
+            func background(_ si: Double) throws -> [Double] {
+                let axis = Self.fx.axis
+                var mu = Self.fx.continuum, areas = Self.fx.areas
+                areas = areas.filter { !$0.key.hasPrefix("Si_") }; areas["Si_Ka"] = si
+                let model = EDSLineModel.build(elements: Self.fx.planted, axis: axis, beamEnergy: Self.fx.beam, resolutionMnKaEV: Self.fx.fwhmMnKa, escapePeaks: false)
+                for g in model.groups { if let area = areas[g.id] {
+                    let col = EDSLineModel.column(of: g.lines, energies: (0..<axis.size).map { axis.energy(ofChannel: $0) }, scale: axis.scale)
+                    for i in mu.indices { mu[i] += area * col[i] }
+                } }
+                var i = Self.input(seed: 1, quantify: Self.fx.listedSeven.filter { $0 != "Si" })
+                change(&i.method)
+                i.counts = mu.map { UInt64($0.rounded()) }
+                let q = try PooledQuantifier.run(i, tables: nil)
+                if si > 0 {
+                    let check = UnlistedLineChecker.check(proposal: try UnlistedLineChecker.propose(counts: i.counts.map { Double($0) }, quantification: q),
+                                                          input: i, quantification: q)
+                    print("FITRANGE-NAMED \(check.names)")
+                    #expect(check.names.contains("Si"), "\(check.summary)")
+                }
+                return [0.04, 0.08, 0.6].map { w in (0..<axis.size).filter { abs(axis.energy(ofChannel: $0) - 1.74) < w }.reduce(0) { $0 + q.plotBackground[$1] } }
+            }
+            return try zip(background(3000), background(0)).map { ($0 - $1) / 3000 }
+        }
+        let smooth = try share { $0.background = QuantificationMethod().background; $0.estimator = QuantificationMethod().estimator }
+        let polynomial = try share { $0.background = .wholeRangePolynomial6 }
+        print("FITRANGE-FORGOTTEN Si: smooth \(smooth), polynomial \(polynomial)")
+        #expect(abs(smooth[1] - 0.35) < 0.05 && smooth[1] > polynomial[1], "smooth \(smooth), polynomial \(polynomial)")
     }
 
     /// SpectroKit#156, replay: a method recorded before the default changed (version 1) with the polynomial and no typed range fit
@@ -160,7 +210,7 @@ struct SpectroscopyFitRangeTests {
         let old = try #require(QuantificationMethod.decode(stored))
         #expect(old.canonicalJSON == stored)
         #expect(old.hash == "c979f4462a1a763e24b8d31e8bb8664067d203cc90de0f4622983b045122239c")
-        var input = Self.input(seed: Self.fx.seeds[0], quantify: Self.fx.listedSeven, background: nil)
+        var input = Self.input(seed: Self.fx.seeds[0], quantify: Self.fx.listedSeven, background: .wholeRangePolynomial6)
         var m = old
         m.elements = input.method.elements; m.beamEnergyKeV = Self.fx.beam; m.absorptionCorrection = false; m.lockEnergyAxis = true
         input.method = m
@@ -218,7 +268,7 @@ struct SpectroscopyFitRangeTests {
             var rng = SplitMix64(state: 2)
             let counts = (level["expected"] as! [Double]).map { Self.poisson($0, &rng) }
             var m = QuantificationMethod()
-            m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+            m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
             m.elements = ["Al", "Mg", "Si"].map { .init(symbol: $0, role: .quantify, isManual: false) } + [.init(symbol: "O", role: .fitOnly, isManual: false)]
             m.beamEnergyKeV = 200; m.absorptionCorrection = false
             let meta = SpectrumImageMetadata(fileName: "weakline", filePath: "", scanWidth: 1, scanHeight: 1, channelCount: axis.size,
@@ -265,7 +315,7 @@ struct SpectroscopyFitRangeTests {
         let refined = EnergyAxis(offset: -0.4801, scale: 0.0050058, size: 4096)               // ends at 20.019 keV
         #expect(refined.highValue > 20)
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         let r = FitRangeChoice(method: m, fileAxis: file, usedAxis: refined, beamEnergy: 200)
         #expect(r.toKeV == refined.highValue)
         #expect(r.source == .defaultReach)
@@ -276,7 +326,7 @@ struct SpectroscopyFitRangeTests {
         let beam = FitRangeChoice(method: m, fileAxis: Self.fx.axis, usedAxis: Self.fx.axis, beamEnergy: 15)
         #expect(beam.toKeV == 15); #expect(beam.source == .defaultReach)
         // SpectroKit#156: the polynomial takes the same default range; eXSpy's whole axis is a typed range.
-        m.background = .wholeRangePolynomial6
+        m.background = .wholeRangePolynomial6; m.estimator = .leastSquares
         let poly = FitRangeChoice(method: m, fileAxis: Self.fx.axis, usedAxis: Self.fx.axis, beamEnergy: 200)
         #expect(poly.toKeV == 20)
         #expect(poly.source == .defaultLimit)

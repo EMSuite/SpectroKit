@@ -165,7 +165,7 @@ differ from raw SciPy where the CPU-dependent tie rule says so.
 |---|---|---|---|---|---|---|
 | `create_model` (TEM, SEM), `EDSModel`, `EDSTEMModel`, `EDSSEMModel` objects | `EDSLineModel.build`, `FitSettings`, `EDSFitResult` (public); `EDSFit.run` is package, reached through `PooledQuantifier.run` and `ElementProposer.propose` | partial | PART | study | `tests/models/test_edsmodel.py::test_model_creation` and `_store` (structure only) | no model object, no component handling |
 | `EDSModel.add_family_lines` (tied line energies, widths, weights) | `EDSLineModel.build`; Si-escape columns are an option (on by default, off is the parity setting) | present | TOL | study | `test_edsmodel.py::test_lines_intensity` atol 1e-7 | SpectroscopyFitTests `testDesignColumnsMatchHyperspy` (columns 1e-9 of the peak; centres, FWHM, weights 1e-12) |
-| `EDSModel.add_polynomial_background(order=6)` | `FitBackground.polynomial(order:)`, `QuantificationMethod.Background.wholeRangePolynomial6` (the parity path and, since SpectroKit#156, the quantification's background by default; the empirical continuum split at the Al K edge, `.empiricalWithAlEdge`, is an explicit choice). The default quantification is NOT exSpy's fit as a whole: it fits 0.2 to 20 keV (exSpy: the whole axis; a typed `fitToKeV` gives it), adds Si-escape columns and, where significant, sum peaks, and holds line areas non-negative. Pinned against exSpy: the synthetic closed loop and FePt cropped to 5.5-10 keV (`testFePtLeastSquaresPins`); not pinned on a whole range. On whole-range FePt they differ: exSpy's own `create_model().fit()` gives Fe_Ka 836.58 (and Fe_La -3514.55), a Python replica of the kit's linear fit over 0.2-20 keV with non-negative areas and no escape columns 759.9 (Fe_La 0) | present | TOL | study | `test_edsmodel.py::test_fit` atol 1e-4 on intensities; `test_comparison_quantification` rtol 5e-2 | `testPoly6PathEqualsHyperspyModel` (model equals `as_signal()` to 1e-7 counts) |
+| `EDSModel.add_polynomial_background(order=6)` | `FitBackground.polynomial(order:)`, `QuantificationMethod.Background.wholeRangePolynomial6` (the parity path, chosen with `.leastSquares`; it was the default from SpectroKit#156 to #60, see "The background under the lines"; the empirical continuum split at the Al K edge, `.empiricalWithAlEdge`, is a choice too). Also with the polynomial the quantification is NOT exSpy's fit as a whole: it fits 0.2 to 20 keV (exSpy: the whole axis; a typed `fitToKeV` gives it), adds Si-escape columns and, where significant, sum peaks, and holds line areas non-negative. Pinned against exSpy: the synthetic closed loop and FePt cropped to 5.5-10 keV (`testFePtLeastSquaresPins`); not pinned on a whole range. On whole-range FePt they differ: exSpy's own `create_model().fit()` gives Fe_Ka 836.58 (and Fe_La -3514.55), a Python replica of the kit's linear fit over 0.2-20 keV with non-negative areas and no escape columns 759.9 (Fe_La 0) | present | TOL | study | `test_edsmodel.py::test_fit` atol 1e-4 on intensities; `test_comparison_quantification` rtol 5e-2 | `testPoly6PathEqualsHyperspyModel` (model equals `as_signal()` to 1e-7 counts) |
 | `EDSModel.fit` (`lm`) | `EDSFit.run` (package): a non-negative linear least-squares solve, not an iterative `lm`; Poisson maximum likelihood is an option | present | TOL | study | `test_edsmodel.py::test_fit`, `test_quantification` allclose defaults on [50, 20, 30] | `testClosedLoopRecoversWeightFractions` (1e-4 of truth, 1e-6 of exSpy's fit), `testFePtLeastSquaresPins` (2e-4 of the pin: HyperSpy's `lm` stops short of the minimum; 1e-6 of the exact minimiser) Deviation: the reduced χ² divides the RSS by n − p, HyperSpy's `red_chisq` by n − p − 1 (`model.py:1723`); the RSS is identical and the FePt pin is reproduced as RSS / (n − p − 1). A NaN count or a failed free-block solve is reported not converged, never as converged zeros (SpectroKit#104, `SilentSolverFailureTests`). |
 | `EDSModel.fit_background` | none (the background is fitted with the lines) | missing | NO | useful | no numeric test upstream (`fit_background` is exercised through `test_fit`) |  |
 | `EDSModel.calibrate_energy_axis` (offset, scale or resolution, one at a time) | `EnergyAxisRefinement.refine` (package; `AxisRefinementResult` public): all three jointly, a different method, read from 0.6 keV up (`AxisRefinementSettings.lowestEnergyKeV`, #63: C and O K-alpha centroids sit 6 to 9 eV under their table energies and tilted the axis) | present | DEV | study | `test_edsmodel.py::test_calibrate_energy_scale` atol 1e-5, `_offset` atol 1e-5, `_resolution` atol 1 | SpectroKit's own method, not a port: `testAxisRefinementRecoversPlantedOffsetAndGain`; SpectroEDXTests/AxisGateTests `testE3RefinementRecoversPlantedOffsetAndGain` (registered finding: 349 of 384 fits outside 1 eV offset, `withKnownIssue`), `testE3ExSpyCalibrationPinsAreTheRecordedSecondEstimate` (exSpy as second estimate); `testLightLineCentroidsBelowTheirTableEnergiesDoNotSetTheAxis` (C and O planted 7 eV low: axis within 1 eV and 0.02 %, Cu K-alpha within 2 eV) |
@@ -294,7 +294,9 @@ the deviance of a right model is about 1.15 per channel, not 1, so there a good 
 
 **The rule has a limit.** It takes the misfit as random from channel to channel. A missing peak is not: with one planted on O K the
 intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 8440 ± 2995
-counts where 96 are planted. So the result also says in words that the value can be off by more than its error, to be shown with the
+counts where 96 are planted. Sixteen noisy repeats of the EDS room's picture spectrum (EMSuiteUI), whose planted Mg line is wider than the detector's:
+Mg reads 9508 of 10111 counts, scatter 108, counting error 105, enlarged error 459. So the larger error is not the scatter of repeats; it is the
+size of the misfit, and here it still falls short of the 603 counts the value is off. So the result also says in words that the value can be off by more than its error, to be shown with the
 number. EDS (`PooledQuantification.warnings`): from an enlargement of 1.2 on. EELS (`EELSModelResult.fitWarnings(pixel:)`,
 `signalMisfit`, `backgroundMisfit`): when a window's χ² is one that a right model reaches once in 1000 times, per channel or summed over 8
 blocks of channels; on the signal window the error of the extrapolated background is part of the right model. Counted on planted EELS
@@ -325,12 +327,52 @@ of a flat film. The real MgO particle of the issue reads Mg 48.5 at% without cor
 3.58 g/cm³ (truth 50): there the right density moves the value further away. X-rays also leave a compact particle through its sides, and
 the k-factor there is computed, not measured; which of the two it is has not been shown.
 
+## The background under the lines
+
+The default background is `.flexible` (SpectroKit#60): Kramers' law times a penalised cubic B-spline with non-negative coefficients
+(`FlexibleContinuum`), fitted with the lines by Poisson maximum likelihood. Its stiffness is set by one rule, the same for every specimen: one
+degree of freedom in four line widths or in a quarter of the energy, whichever is wider. **It is the kit's own, not exSpy's.** exSpy's model
+fit uses a sixth-order polynomial over the whole axis; it stays as `.wholeRangePolynomial6` with `.leastSquares`, pinned against exSpy as before.
+exSpy's way out of a bad background is `fit_background()`, which fits the polynomial again to the channels without lines; that and the
+window method need channels free of lines beside the weak one, which Mg beside Al does not have. A physical continuum with the specimen's
+absorption (espm, Teurtrie et al., Ultramicroscopy 249 (2023) 113719) needs the composition, the thickness and the detector's window; the kit does not know these before the fit.
+
+What was compared (Python on the public files, and the kit on Linux). The error is that of the background at the place of a line that is weak or absent, as a
+share of the background there (rms), against a line drawn through the channels either side:
+
+| | exSpy's polynomial, least squares | the default |
+|---|---|---|
+| under Mg Kα, 18 measured thin films with little or no Mg beside Al | 48 % | 5.6 % |
+| line places from 0.9 to 2 keV, spectra used while choosing | 24 % | 3.9 % |
+| the same, spectra held out | 17.5 % | 4.8 % |
+| Mg Kα in four simulated Al alloy pools (L5, M_A, M_matrix, absorption-truth), noise-free, every element listed, energy axis locked | +73 to +77 % | −6 to +2 % |
+| the same with the axis refined, as a quantification runs unless told otherwise | +77 to +82 % | −4 to +4 % |
+| M_matrix with its little Ga not listed: axis locked, refined | +72, +77 % | −14, −12 % |
+| Ti Kα in the Al-free simulated spectrum (`eds-realistic-l-sim`, planted 3000) | 3594 | 2903 to 3149 in five noisy repeats, mean 3009 ± 115 |
+
+The files. The 18 films: Murchison and Murray (doi:10.5281/zenodo.18257968, six maps), a formose experiment (22163080, one), coated LiNbO₃ particles
+(7533786, three; 19365366, seven) and lunar apatite (8403583, one). Also used while choosing: more maps of these, a quenched silicate-sulfide melt (12169536), bulk
+Al and Ti standards at 20 kV (20925501) and coated titania at 10 kV (4986420). Held out: six more maps of the melt and exSpy's FePt and TM002 examples.
+
+What this does not show. The 18 films come from five data sets, the local line is itself a smooth curve, and no thin film of pure Al
+was tested; nor were SEM spectra below 10 kV; a bulk pure Al spectrum reads a false Mg of 8 % of the background there with the default, 85 % with the polynomial. A little Si above much Al stays
+9 to 11 % low in the four pools (polynomial 11 to 14 %, every element listed). A line that nobody listed is partly taken up by the smooth curve: of 3000 counts of Si left out, 35 %
+in the channels of the line (one FWHM either side; polynomial 8 %). The unlisted-line check still names it, because it looks with the empirical continuum. The fit ends at 95 % of the beam energy, as Kramers' law is
+zero at the beam energy. With least squares in place of maximum likelihood the same background reads Mg 26 to 37 % too low with the
+axis locked and 3 to 17 % with it refined (every element listed): the two belong together.
+Over the six pools of `SmoothBackgroundTests` (3960 channels, one run each on a Linux machine) a fit takes 0.8 to 2.6 s with the energy axis refined, where the
+polynomial takes 0.3 to 0.7 s and the continuum with the Al edge 0.7 to 1.3 s; with the axis locked 0.4 to 1.4 s against 0.1 to 0.2 s. On the Mac the new default is the
+faster one: 111 ms for 3 elements and 164 ms for 8 (2048 channels, axis refined, median of 15), where the polynomial with least squares takes 147 and 268 ms.
+Tests: `SmoothBackgroundTests`, `DefaultBackgroundTests`, `SpectroscopyFitRangeTests.testP1cTheDefaultFitReadsTiRight` and
+`testAForgottenLineGoesPartlyIntoTheBackground`.
+
 ## A weak line below a strong one: Mg beside Al
 
-On the simulated AlMgSi pools (Mg 0.6 at%, Al Kα about 300 times stronger, no noise) Mg Kα reads 72 to 77 % too high with the default
-background (exSpy's polynomial) and no tail, 59 to 64 % with a measured tail, and 16 to 43 % too low with the continuum split at the Al K edge. χ²ᵣ hardly shows
-it, so the error cannot; the result warns about any quantified line within 4 FWHM below a line at least 50 times stronger
-(SpectroKit#60). With a calibrated tail and the split continuum every pool is right to 5 % but the matrix map (-14 %): that pool holds a
+On the simulated AlMgSi pools (Mg 0.6 at%, Al Kα about 300 times stronger, no noise, energy axis locked) Mg Kα reads 6 % too low to 2 % too high with the default when every
+element in the pool is listed (14 % too low on the matrix map without its Ga). With exSpy's polynomial it reads 70 to 77 % too high, 59 to 64 % with
+a measured tail, and with the continuum split at the Al K edge 13 to 43 % too low, Ga listed or not. χ²ᵣ of the whole fit hardly shows it, so those two backgrounds always warn about a quantified line within 4 FWHM below a line at least 50
+times stronger. The default warns only where 6 % of the background under the line is more than the line's σ, and says how many counts that is.
+With a calibrated tail and the split continuum every pool is right to 5 % but the matrix map (-14 %): that pool holds a
 little Ga (138 counts of Lα at 1.10 keV), and with Ga in the fit it is right to 5 % too.
 
 ## Readers
@@ -411,8 +453,8 @@ it 20.3 % low in counts (Si share 0.546 at% against 0.675 at%, 19 % low; the sha
 - `ElementWindows` (public) picks the default line by a Velox-style family rule; `XRayLines.defaultLines`, which equals exSpy's
   choice, is package. The public window path therefore does not reproduce `add_lines()` for heavy elements (Hf at 200 kV on an 80 keV axis picks
   L, exSpy picks K).
-- `FitRange.swift` / `QuantificationMethod`: "eXSpy parity" for the polynomial (the default since SpectroKit#156; since then it stops at
-  20 keV by default, and `DefaultBackgroundTests` holds the default fit to exSpy's `lstsq` fit on one planted Al-free spectrum to 1e-4). It is pinned on one synthetic
+- `FitRange.swift` / `QuantificationMethod`: "eXSpy parity" for the polynomial (the default from SpectroKit#156 to #60; since #156 it stops at
+  20 keV by default, and `DefaultBackgroundTests` holds that fit to exSpy's `lstsq` fit on one planted Al-free spectrum to 1e-4). It is pinned on one synthetic
   closed loop (model to 1e-7 counts) and FePt (2e-4 of the pin, since HyperSpy's `lm` stops short), not on a general case.
 - The cross-section route of `ZetaFactor` has hand-recorded exSpy values (`testZetaAndCrossSectionPins`) but no fixture-driven
   iteration-for-iteration set like Cliff-Lorimer and zeta.
@@ -442,7 +484,7 @@ on a Velox spectrum image, the EELS power-law fit, edge quantification and the l
   causes on a planted pool (`ContinuumDeadLayerTests`), but a fitted thickness is not identifiable on the empirical continuum
   (0.21 µm on a pool with none, Si moved by -2.3 sigma), because the step also takes up the sample's Al-absorption recovery
   above 1.56 keV. Type the thickness measured once on a Si-free standard.
-- **Default background (SpectroKit#156):** the quantification's default background is eXSpy's sixth-order polynomial, with no
+- **The polynomial background (SpectroKit#156, the default until #60):** eXSpy's sixth-order polynomial, with no
   absorption edge, as `EDSModel.create_model` builds it, over the default range 0.2 to 20 keV (not exSpy's whole axis: on the 80 keV
   realistic-L synthetic, no Al, exSpy's line shapes with that polynomial and non-negative areas read the noise-free planted Ti, 3000
   counts, as 0 over the whole axis and 3594.5 over 0.2-20 keV; `SpectroscopyFitRangeTests.testP1b...` holds the kit's seeds there; a method recorded before, version 1, with the polynomial and no typed range

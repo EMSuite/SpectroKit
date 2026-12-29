@@ -110,7 +110,7 @@ let proposal = try ElementProposer().propose(counts: counts.map { Double($0) }, 
 let found = proposal.proposed.map(\.element)
 print("proposed elements:", found.joined(separator: " "))
 
-// 3. Quantify them: a least-squares fit with a computed k-factor, atomic percent with sigma.
+// 3. Quantify them: a maximum-likelihood fit with a computed k-factor, atomic percent with sigma.
 var method = QuantificationMethod()
 method.elements = found.map { .init(symbol: $0, role: .quantify, isManual: false) }
 method.beamEnergyKeV = beamKeV
@@ -129,9 +129,9 @@ print("validation:", PooledQuantification.abundanceValidation, "(agreement with 
 
 ```
 proposed elements: Mg Si Al
-Mg 58.15 at.% +- 5.20
-Si 13.93 at.% +- 2.91
-Al 27.91 at.% +- 3.39
+Mg 58.08 at.% +- 5.20
+Si 13.96 at.% +- 2.92
+Al 27.96 at.% +- 3.39
 validation: none (agreement with exSpy is not validation)
 ```
 

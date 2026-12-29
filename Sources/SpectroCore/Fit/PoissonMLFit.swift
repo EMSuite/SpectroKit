@@ -17,6 +17,10 @@
 //  is clamped to it, in the weights and in D, so a channel the model has driven to zero cannot give an
 //  infinite weight or an infinite deviance. The number of clamped channels is reported.
 //
+//  A quadratic penalty |P theta|^2 on the non-negative coefficients (a smooth background) is added to the deviance: rows of P below the
+//  design, with data 0 and weight 1, make the same Fisher step the step of the penalised likelihood (Green and Silverman, Nonparametric
+//  Regression and Generalized Linear Models, 1994, section 5.3). The reported deviance is the likelihood's, the history the sum's.
+//
 //  Convergence: relative decrease of D below `tolerance` or `maxIterations` reached.
 //  The cap and tolerance are chosen by the session.
 //
@@ -80,7 +84,7 @@ package nonisolated enum PoissonMLFit {
     package static func solve(
         nonNegative n: ColumnMatrix, free f: ColumnMatrix = ColumnMatrix(rows: 0, cols: 0),
         y: [Double], offset: [Double]? = nil, settings: IRLSSettings = IRLSSettings(),
-        start: LeastSquaresFit.Solution? = nil
+        start: [Double]? = nil, near: [Double]? = nil, penalty: ColumnMatrix? = nil
     ) -> Solution {
         let m = y.count
         let off = offset ?? [Double](repeating: 0, count: m)
@@ -91,7 +95,11 @@ package nonisolated enum PoissonMLFit {
                             deviance: .nan, devianceHistory: [], iterations: 0, converged: false, exit: .notFinite,
                             kktResidual: .nan, clampedChannels: 0)
         }
-        let target = (0..<m).map { y[$0] - off[$0] }
+        // The penalty's rows stand below the channels in every weighted solve: data of value 0 and weight 1.
+        let below = penalty?.rows ?? 0, zeros = [Double](repeating: 0, count: below), ones = [Double](repeating: 1, count: below)
+        let nAll = penalty.map { n.stacked(on: $0) } ?? n, fAll = below > 0 ? f.stacked(on: ColumnMatrix(rows: below, cols: f.cols)) : f
+        func rough(_ x: [Double]) -> Double { penalty.map { $0.times(x).reduce(0) { $0 + $1 * $1 } } ?? 0 }
+        let target = (0..<m).map { y[$0] - off[$0] } + zeros
 
         func mu(_ x: [Double], _ b: [Double]) -> [Double] {
             var v = n.times(x)
@@ -101,19 +109,22 @@ package nonisolated enum PoissonMLFit {
         }
 
         // Start: weighted LS with Neyman weights 1 / max(y, 1) (positive even where mu0 would not be).
-        var cur = start ?? LeastSquaresFit.solve(
-            nonNegative: n, free: f, y: target, rowWeights: y.map { 1 / max($0, 1) })
+        // `start` (a design without free columns): the areas to begin the iteration at. `near`: only where the first solve looks first.
+        var cur = start.flatMap { $0.count == n.cols && f.cols == 0 && $0.allSatisfy(\.isFinite)
+            ? LeastSquaresFit.Solution(nonNegative: $0, free: [], iterations: 0, converged: true) : nil } ?? LeastSquaresFit.solve(
+            nonNegative: nAll, free: fAll, y: target, rowWeights: y.map { 1 / max($0, 1) } + ones, near: near, isCondensed: penalty != nil)
         var x = cur.nonNegative, b = cur.free
         var mus = mu(x, b)
-        var dev = deviance(y: y, mu: mus, floor: settings.muFloor)
+        // What the iteration lowers: the deviance, plus the penalty when there is one.
+        var dev = deviance(y: y, mu: mus, floor: settings.muFloor) + rough(x)
         var history = [dev]
         var iterations = 0, converged = false
         var exit = IRLSExit.capReached
 
         while iterations < settings.maxIterations {
             iterations += 1
-            let w = mus.map { 1 / max($0, settings.muFloor) }
-            cur = LeastSquaresFit.solve(nonNegative: n, free: f, y: target, rowWeights: w)
+            let w = mus.map { 1 / max($0, settings.muFloor) } + ones
+            cur = LeastSquaresFit.solve(nonNegative: nAll, free: fAll, y: target, rowWeights: w, near: cur.nonNegative, isCondensed: penalty != nil)
             var alpha = 1.0
             var accepted = false
             var xNew = x, bNew = b, musNew = mus, devNew = dev
@@ -121,7 +132,7 @@ package nonisolated enum PoissonMLFit {
                 xNew = zip(x, cur.nonNegative).map { $0 + alpha * ($1 - $0) }
                 bNew = zip(b, cur.free).map { $0 + alpha * ($1 - $0) }
                 musNew = mu(xNew, bNew)
-                devNew = deviance(y: y, mu: musNew, floor: settings.muFloor)
+                devNew = deviance(y: y, mu: musNew, floor: settings.muFloor) + rough(xNew)
                 if devNew <= dev { accepted = true; break }
                 alpha /= 2
             }
@@ -136,9 +147,11 @@ package nonisolated enum PoissonMLFit {
         // and >= 0 where the area sits at 0.
         let wk = (0..<m).map { 1 - y[$0] / max(mus[$0], settings.muFloor) }
         var kkt = 0.0
+        let bent = penalty.map { $0.times(x) }
         for j in 0..<n.cols {
             var g = 0.0, norm = 0.0
             for i in 0..<m { let d = n.data[j * m + i]; g += d * wk[i]; norm += abs(d) }
+            if let penalty, let bent { for i in 0..<below { let d = penalty.data[j * below + i]; g += d * bent[i]; norm += abs(d * bent[i]) } }
             if norm == 0 { continue }
             kkt = max(kkt, x[j] > 0 ? abs(g) / norm : max(-g, 0) / norm)
         }
@@ -150,7 +163,7 @@ package nonisolated enum PoissonMLFit {
         if exit == .stationary, !(kkt <= 1e-5) { exit = .stalled }
         if !(dev.isFinite && x.allSatisfy(\.isFinite) && b.allSatisfy(\.isFinite)) { exit = .notFinite }
         converged = (exit == .converged || exit == .stationary)
-        return Solution(nonNegative: x, free: b, deviance: dev, devianceHistory: history,
+        return Solution(nonNegative: x, free: b, deviance: penalty == nil ? dev : dev - rough(x), devianceHistory: history,
                         iterations: iterations, converged: converged, exit: exit, kktResidual: kkt, clampedChannels: clamped)
     }
 }

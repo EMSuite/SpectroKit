@@ -635,6 +635,7 @@ whole.quantification.kSet.relativeSigma[3] = 3fc999999999999a 0.2000000000000000
 whole.quantification.kSet.reference = "Al"
 whole.quantification.abundanceRefusal = nil
 whole.quantification.absorption.refused = "GMS file: no stage tilt (Microscope Info › Stage Position › Stage Alpha), so the absorption geometry is unknown"
+whole.quantification.absorptionDensity = nil
 whole.quantification.warnings: array 1
 whole.quantification.warnings[0] = "a weak line next to Al Kα reads low by ≈ 300 counts per pooled spectrum on synthetic data (cause: the Al Kα incomplete-charge tail, unmodelled until a tail is measured on an Al matrix, `TailEstimate`); unmeasured on real data. Weak-line bias measured on synthetic data: Δ = −270 ± 31 counts at 900 planted Mg Kα (generator A, no tail: continuum–line projection) and −272 ± 23 at 882 (generator S); −325 ± 38 at 3000 (A) and −226 ± 22 at 2899 (S)"
 whole.quantification.qualityLabel = "χ²ᵣ (Pearson)"
@@ -678,6 +679,7 @@ whole.quantification.fitRange.toKeV = 40239cbdce664d63 9.8061356067543723
 whole.quantification.fitRange.source = .defaultReach
 whole.quantification.fitRange.axisEndKeV = 402380c28065dbf0 9.7514839290942916
 whole.quantification.fitRange.beamEnergyKeV = 4069000000000000 200
+whole.quantification.fitRange.beamReachKeV = 4069000000000000 200
 whole.quantification.fitRange.reachKeV = 40239cbdce664d63 9.8061356067543723
 whole.quantification.fitRange.typedKeV = nil
 whole.quantification.rangeSensitivity = nil
@@ -883,6 +885,7 @@ region-locked-axis.quantification.plotBackground: n 512 sum 4052e9b94af9b83b 75.
 region-locked-axis.quantification.kSet = nil
 region-locked-axis.quantification.abundanceRefusal = "The computed-k data files are not available in this build."
 region-locked-axis.quantification.absorption.refused = "GMS file: no stage tilt (Microscope Info › Stage Position › Stage Alpha), so the absorption geometry is unknown"
+region-locked-axis.quantification.absorptionDensity = nil
 region-locked-axis.quantification.warnings: array 1
 region-locked-axis.quantification.warnings[0] = "a weak line next to Al Kα reads low by ≈ 300 counts per pooled spectrum on synthetic data (cause: the Al Kα incomplete-charge tail, unmodelled until a tail is measured on an Al matrix, `TailEstimate`); unmeasured on real data. Weak-line bias measured on synthetic data: Δ = −270 ± 31 counts at 900 planted Mg Kα (generator A, no tail: continuum–line projection) and −272 ± 23 at 882 (generator S); −325 ± 38 at 3000 (A) and −226 ± 22 at 2899 (S)"
 region-locked-axis.quantification.qualityLabel = "χ²ᵣ (Pearson)"
@@ -922,6 +925,7 @@ region-locked-axis.quantification.fitRange.toKeV = 402380c28065dbf0 9.7514839290
 region-locked-axis.quantification.fitRange.source = .defaultReach
 region-locked-axis.quantification.fitRange.axisEndKeV = 402380c28065dbf0 9.7514839290942916
 region-locked-axis.quantification.fitRange.beamEnergyKeV = 4069000000000000 200
+region-locked-axis.quantification.fitRange.beamReachKeV = 4069000000000000 200
 region-locked-axis.quantification.fitRange.reachKeV = 402380c28065dbf0 9.7514839290942916
 region-locked-axis.quantification.fitRange.typedKeV = nil
 region-locked-axis.quantification.rangeSensitivity = nil

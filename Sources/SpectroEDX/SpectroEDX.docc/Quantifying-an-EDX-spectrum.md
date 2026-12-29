@@ -37,8 +37,9 @@ func proposeElements(counts: [UInt64], axis: EnergyAxis, beamEnergyKeV: Double) 
 
 A ``QuantificationMethod`` holds every choice the number depends on: the estimator, the background, the k-factor source, the
 absorption correction, the elements and their roles. Its defaults are listed on each property. The default background is
-eXSpy's: a sixth-order polynomial with no absorption edge, fitted from 0.2 to 20 keV (type ``QuantificationMethod/fitToKeV`` for
-eXSpy's whole axis). For a specimen with Al in it,
+a smooth curve on Kramers' law with no absorption edge, fitted with the lines by Poisson maximum likelihood from 0.2 to 20 keV. It knows nothing of the
+specimen. eXSpy's model fit is ``QuantificationMethod/Background/wholeRangePolynomial6`` with ``QuantificationMethod/Estimator/leastSquares``
+(type ``QuantificationMethod/fitToKeV`` for eXSpy's whole axis); it reads a little Mg beside much Al far too high. For a specimen with Al in it,
 ``QuantificationMethod/Background/empiricalWithAlEdge`` fits a Kramers continuum split at the Al K edge instead.
 
 ```swift

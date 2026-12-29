@@ -6,8 +6,8 @@
 //        extra fit to the axis end, reported per quantified element as a named statement, never as a sigma term.
 //
 //  The default range is the same for either background (SpectroKit#156; a method recorded before it, version 1, keeps the
-//  polynomial's whole axis so it replays as it ran): the polynomial, eXSpy's background and the default since
-//  #156, stops at 20 keV too, and takes the range statement. On the 80 keV realistic-L synthetic (no Al) a sixth-order polynomial
+//  polynomial's whole axis so it replays as it ran): the polynomial, eXSpy's background and the default from
+//  #156 to #60, stops at 20 keV too, and takes the range statement. On the 80 keV realistic-L synthetic (no Al) a sixth-order polynomial
 //  over the whole axis read the planted Ti (3000 counts) as 0, and over 0.2-20 keV as 3594.5 (noise-free expected counts, exSpy's
 //  line shapes, non-negative areas; a Python run for #159). eXSpy's whole-axis fit is a typed range (`QuantificationMethod.fitToKeV`),
 //  as an eXSpy user crops with `isig` or `set_signal_range`.
@@ -50,7 +50,9 @@ public nonisolated struct FitRangeChoice: Sendable, Equatable {
     /// The FILE's axis end (what the footer names) and the beam energy.
     package var axisEndKeV: Double
     package var beamEnergyKeV: Double
-    /// How far this fit can reach: min(the used axis end, beam energy). The used axis is the refined one unless locked.
+    /// The beam energy, or the part of it the background allows.
+    package var beamReachKeV: Double
+    /// How far this fit can reach: min(the used axis end, `beamReachKeV`). The used axis is the refined one unless locked.
     package var reachKeV: Double
     /// The typed value as typed (it may exceed the reach); nil unless `source == .typed`.
     package var typedKeV: Double?
@@ -64,14 +66,17 @@ public nonisolated struct FitRangeChoice: Sendable, Equatable {
         fromKeV = policy.fitFromKeV
         axisEndKeV = fileAxis.highValue
         beamEnergyKeV = beamEnergy
-        let reach = min(usedAxis.highValue, beamEnergy)
+        // The smooth curve needs its end below the beam energy (`FlexibleContinuum.highestFractionOfBeam`).
+        let beamReach = method.background == .flexible ? beamEnergy * FlexibleContinuum.highestFractionOfBeam : beamEnergy
+        beamReachKeV = beamReach
+        let reach = min(usedAxis.highValue, beamReach)
         reachKeV = reach
         if let t = method.fitToKeV {
             typedKeV = t; toKeV = min(t, reach); source = .typed
         } else if method.background == .wholeRangePolynomial6, method.version < 2 {
             toKeV = reach; source = .polynomialWholeRange   // recorded before #156: the whole axis, as it ran
         } else if FitSettings.defaultFitTo(axis: fileAxis, beamEnergy: beamEnergy, upperLimitKeV: policy.defaultUpperLimitKeV)
-                    < min(fileAxis.highValue, beamEnergy),
+                    < min(fileAxis.highValue, beamReach),
                   policy.defaultUpperLimitKeV < reach {
             toKeV = policy.defaultUpperLimitKeV; source = .defaultLimit
         } else {
@@ -88,7 +93,13 @@ public nonisolated struct FitRangeChoice: Sendable, Equatable {
 
     /// The reach in words: "axis to 80 keV" or "beam energy 30 keV".
     private var reachText: String {
-        axisEndKeV <= beamEnergyKeV ? "axis to \(Self.shortKeV(axisEndKeV)) keV" : "beam energy \(Self.shortKeV(beamEnergyKeV)) keV"
+        axisEndKeV <= beamReachKeV ? "axis to \(Self.shortKeV(axisEndKeV)) keV" : beamText
+    }
+
+    /// "beam energy 30 keV", with the part of it a smooth background keeps to.
+    private var beamText: String {
+        beamReachKeV < beamEnergyKeV ? String(format: "%g %% of the beam energy", (beamReachKeV / beamEnergyKeV * 100).rounded())
+            : "beam energy \(Self.shortKeV(beamEnergyKeV)) keV"
     }
 
     /// The footer's line, e.g. "fit range 0.2–20 keV (default; axis to 79.97 keV)".
@@ -96,7 +107,7 @@ public nonisolated struct FitRangeChoice: Sendable, Equatable {
         let why: String
         switch source {
         case .defaultLimit: why = "default; \(reachText)"
-        case .defaultReach: why = axisEndKeV <= beamEnergyKeV ? "default; the axis end" : "default; the beam energy"
+        case .defaultReach: why = axisEndKeV <= beamReachKeV ? "default; the axis end" : beamReachKeV < beamEnergyKeV ? "default; \(beamText)" : "default; the beam energy"
         case .polynomialWholeRange: why = "whole range, eXSpy parity"
         case .typed:
             let t = typedKeV ?? toKeV

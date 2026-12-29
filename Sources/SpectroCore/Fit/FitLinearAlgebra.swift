@@ -48,6 +48,15 @@ package nonisolated struct ColumnMatrix: Sendable, Equatable {
         return ColumnMatrix(rows: rows, cols: js.count, data: out)
     }
 
+    /// This matrix above `other` (the same number of columns).
+    package func stacked(on other: ColumnMatrix) -> ColumnMatrix {
+        precondition(cols == other.cols)
+        var out: [Double] = []
+        out.reserveCapacity((rows + other.rows) * cols)
+        for j in 0..<cols { out += column(j); out += other.column(j) }
+        return ColumnMatrix(rows: rows + other.rows, cols: cols, data: out)
+    }
+
     /// Row `i` multiplied by `s[i]`.
     package func scalingRows(_ s: [Double]) -> ColumnMatrix {
         precondition(s.count == rows)
@@ -189,6 +198,49 @@ package nonisolated enum FitLinearAlgebra {
         guard info == 0 else { return false }
         for i in 0..<n { x[i] = ws.b[i] }
         return true
+    }
+
+    /// A small problem with the same answers: the triangle R of `A = Q R` and `Q^T y`, so that `|A x - y|` is `|R x - Q^T y|` plus a constant for
+    /// every x, on `A.cols + 1` rows in place of `A.rows` (the last row holds the constant). R comes from the columns' scalar products (Cholesky), and those
+    /// only from the rows where both columns are more than 0: a line and a spline reach over few channels, which makes this many times cheaper than a QR
+    /// factorisation. It costs half the digits of a design with nearly equal columns; so `A`'s columns must have length 1, and nil comes back where
+    /// one of them is within 1e-4 of the span of those before it, or where nothing is saved.
+    package static func triangle(_ a: ColumnMatrix, _ y: [Double]) -> (a: ColumnMatrix, y: [Double])? {
+        let m = a.rows, n = a.cols, k = n + 1
+        precondition(y.count == m)
+        guard n > 0, m > k else { return nil }
+        var r = [Double](repeating: 0, count: k * k)
+        let isRegular = (a.data + y).withUnsafeBufferPointer { d -> Bool in
+            // Where each column (y is the last) begins and ends; a Gaussian's far tails, below 1e-18 of the column, add nothing.
+            var from = [Int](repeating: 0, count: k), to = [Int](repeating: m, count: k)
+            for j in 0..<n {
+                while from[j] < m, abs(d[j * m + from[j]]) < 1e-18 { from[j] += 1 }
+                while to[j] > from[j], abs(d[j * m + to[j] - 1]) < 1e-18 { to[j] -= 1 }
+            }
+            for j in 0..<k {
+                for i in 0...j {
+                    // Four sums side by side, so that one addition need not wait for the last.
+                    let p = i * m, q = j * m, end = min(to[i], to[j])
+                    var t = max(from[i], from[j])
+                    var s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0
+                    while t + 4 <= end {
+                        s0 += d[p + t] * d[q + t]; s1 += d[p + t + 1] * d[q + t + 1]
+                        s2 += d[p + t + 2] * d[q + t + 2]; s3 += d[p + t + 3] * d[q + t + 3]
+                        t += 4
+                    }
+                    while t < end { s0 += d[p + t] * d[q + t]; t += 1 }
+                    var s = (s0 + s1) + (s2 + s3)
+                    for t in 0..<i { s -= r[i * k + t] * r[j * k + t] }
+                    if i < j { r[j * k + i] = s / r[i * k + i] } else if j < n {
+                        guard s > 1e-8 else { return false }
+                        r[j * k + j] = s.squareRoot()
+                    } else { r[j * k + j] = max(s, 0).squareRoot() }
+                }
+            }
+            return true
+        }
+        guard isRegular else { return nil }
+        return (ColumnMatrix(rows: k, cols: n, data: Array(r[0..<(n * k)])), Array(r[(n * k)...]))
     }
 
     /// `(A^T A)^-1` for a full-column-rank `A` (m x k, m >= k), as `R^-1 R^-T` from the QR factorisation

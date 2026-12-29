@@ -161,15 +161,20 @@ public nonisolated enum UnlistedLineChecker {
 
     /// The proposer on the reported fit's own settings: its axis (refined or the file's), width, range, continuum and escape
     /// setting, with the listed elements (quantified and Fit only) as the current set. The proposer forces least squares.
-    /// A reported fit on the polynomial (the default since SpectroKit#156) hands the proposer the empirical continuum of the default
+    /// A reported fit on the smooth curve (the default) or on the polynomial hands the proposer the empirical continuum of the default
     /// policy instead: the proposer, its detection limits and this check were validated on that continuum only (the proposer's own
     /// fit, `FitSettings.standard`). It still takes the reported fit's refined axis, width and sum and escape counts, which now come
-    /// from the polynomial fit, so its candidates can shift a little from those of the empirical default; what they do to the nets
+    /// from that fit, so its candidates can shift a little from those of the empirical default; what they do to the nets
     /// is measured on the reported fit. SpectroKit#160 is the proposer's own background.
     public static func proposerSettings(_ q: PooledQuantification) -> FitSettings {
         var s = q.fitSettings
         s.method = .leastSquares
-        if case .polynomial = s.background {
+        var ownBackground = false
+        switch s.background {
+        case .polynomial, .flexible: ownBackground = true
+        case .continuum, .none: break
+        }
+        if ownBackground {
             let p = FitPolicy.default
             s.background = .continuum(ContinuumForm(beamEnergy: s.beamEnergy, edges: p.continuumEdges, orders: p.continuumOrders,
                                                     nonNegative: p.continuumNonNegative, edgeStep: p.continuumEdgeStep))

@@ -101,6 +101,7 @@ package enum EDXFixtures {
         guard FileManager.default.fileExists(atPath: zip.path) else {
             throw FixtureAbsent(reason: "References/rosettasciio is absent: \(label) is read from it (registration C1; the gate is partly conditional on References)")
         }
+        #if os(macOS) || os(Linux)
         return try extractLock.withLock { cache in
             if let p = cache[label] { return p }
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("edx-stage-public-\(getpid())")
@@ -117,6 +118,10 @@ package enum EDXFixtures {
             cache[label] = out.path
             return out.path
         }
+        #else
+        // iPad has no `Process`: the caller skips and prints this reason.
+        throw FixtureAbsent(reason: "\(label) is unpacked with /usr/bin/unzip, which an iPad cannot start; the Mac run checks it")
+        #endif
     }
     private static let extractLock = NSMutex()
 
@@ -128,7 +133,7 @@ package enum EDXFixtures {
 }
 
 /// A fixture the test reads is not on this machine (the References checkout): the test skips, it does not fail.
-package struct FixtureAbsent: Error { let reason: String }
+package struct FixtureAbsent: Error { package let reason: String }
 
 /// A lock around a dictionary cache (strings to strings), for the extracted public files.
 package final class NSMutex: @unchecked Sendable {

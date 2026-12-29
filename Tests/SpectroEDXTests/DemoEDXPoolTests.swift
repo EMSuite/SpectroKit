@@ -80,7 +80,7 @@ struct DemoEDXPoolTests {
     static func input(_ c: Case, noiseFree: Bool, policy: QuantificationPolicy = .default) -> PooledQuantificationInput {
         let counts = noiseFree ? c.expected.map { UInt64(($0 * 100).rounded()) } : c.counts!.map { UInt64($0) }
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         var roles: [(String, QuantificationMethod.ElementRole)] = c.quantified.map { ($0, .quantify) }
         if !c.quantified.contains("Al") { roles.append(("Al", .fitOnly)) }
         roles += [("Cu", .fitOnly), ("O", .fitOnly)]
@@ -216,7 +216,7 @@ struct DemoEDXPoolTests {
     @Test func aWeakLineBesideAStrongOneIsWarnedAbout() throws {
         for (name, warned) in [("M_A", true), ("M_matrix", true), ("L6", false)] {
             let c = Self.named(name)
-            var i = Self.input(c, noiseFree: false); i.method.background = .wholeRangePolynomial6
+            var i = Self.input(c, noiseFree: false); i.method.background = .wholeRangePolynomial6; i.method.estimator = .leastSquares
             let q = try PooledQuantifier.run(i, tables: Self.tables)
             let mg = try #require(q.rows.first { $0.element == "Mg" })
             Self.say(String(format: "%@ polynomial: Mg %.0f of %.0f planted, sigma %.0f, misfit x%.2f", name, mg.net, c.mg, mg.sigma, mg.misfitFactor))
@@ -242,7 +242,7 @@ struct DemoEDXPoolTests {
         #expect(a.misfitFactor < 1.05 && !right.footerLines.contains { $0.contains("enlarged") })
         #expect(b.misfitFactor > 3 && b.sigma > 3 * a.sigma)
         #expect(wrong.footerLines.contains { $0.contains("enlarged where the fit is bad") && $0.contains("Mg") }, "\(wrong.footerLines)")
-        #expect(wrong.warnings.contains { $0.contains("misses the spectrum by more than its noise") && $0.contains("Mg") }, "\(wrong.warnings)")
+        #expect(wrong.warnings.contains { $0.contains("by more than its noise") && $0.contains("Mg") }, "\(wrong.warnings)")
         let counting = try #require(b.atomicTerms)[.counting], before = try #require(a.atomicTerms)[.counting]
         #expect(counting * b.atomicPercent! > 3 * before * a.atomicPercent!)
     }
@@ -263,13 +263,13 @@ struct DemoEDXPoolTests {
     @Test func aModestFaultIsWarnedAbout() throws {
         let c = Self.named("M_A"), width = 0.035
         for (peak, area) in [(2.0, 2000.0), (1.10, 1000), (1.10, 0)] {
-            var i = Self.input(c, noiseFree: false); i.method.background = .wholeRangePolynomial6
+            var i = Self.input(c, noiseFree: false); i.method.background = .wholeRangePolynomial6; i.method.estimator = .leastSquares
             i.counts = i.counts.enumerated().map { ch, y in
                 let e = c.axis.offset + c.axis.scale * Double(ch)
                 return y + UInt64((area * c.axis.scale / (width * 2.5066) * exp(-0.5 * pow((e - peak) / width, 2))).rounded())
             }
             let q = try PooledQuantifier.run(i, tables: Self.tables), si = try #require(q.rows.first { $0.element == "Si" })
-            let warned = q.warnings.contains { $0.contains("misses the spectrum by more than its noise") && $0.contains("Si") }
+            let warned = q.warnings.contains { $0.contains("by more than its noise") && $0.contains("Si") }
             Self.say(String(format: "modest fault %.0f at %.2f keV: Si %.0f +- %.0f, factor %.2f, chi2 %.2f, warned %d", area, peak, si.net, si.sigma, si.misfitFactor, q.quality, warned ? 1 : 0))
             #expect(warned == (area > 0), "\(area) at \(peak): \(q.warnings)")
         }
@@ -284,7 +284,7 @@ struct DemoEDXPoolTests {
         }
         for (weak, strong, at, background) in [("Mg", "Al", 1.4865, QuantificationMethod.Background.wholeRangePolynomial6), ("Na", "Mg", 1.2536, .empiricalWithAlEdge)] {
             i.method.elements = [weak, strong].map { .init(symbol: $0, role: .quantify, isManual: false) }
-            i.method.background = background
+            i.method.background = background; i.method.estimator = .leastSquares
             i.counts = (0 ..< i.axis.size).map { UInt64((20 + gauss(i.axis.energy(ofChannel: $0), at, 1e6)).rounded()) }
             let q = try PooledQuantifier.run(i, tables: Self.tables)
             #expect(q.warnings.contains { $0.hasPrefix("\(weak) lies on the low-energy side of \(strong)") }, "\(weak): \(q.warnings)")
@@ -349,7 +349,7 @@ struct DemoEDXPoolTests {
         let e = o["expected"] as! [Double]
         let axis = EnergyAxis(offset: o["offset"] as! Double, scale: o["scale"] as! Double, size: e.count)
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         let listed = incompleteList ? ["O", "Si", "Ti", "Ni"] : ["O", "Si", "Ti", "Ni", "Ge", "Cu", "Ga"]
         m.elements = listed.map { .init(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200

@@ -1,7 +1,7 @@
 //
 //  Continuum.swift
 //  Role: The empirical background of the spectrum fit (`QuantificationMethod.Background.empiricalWithAlEdge`, a choice for a
-//        specimen with Al; the quantification's default is eXSpy's polynomial since #156, the proposer's fit still uses this
+//        specimen with Al; the quantification's default is `FlexibleContinuum` since #60, the proposer's fit still uses this
 //        form through `FitSettings.standard`): a whole-spectrum continuum with an absorption step at the Al K edge, fitted
 //        jointly with the lines.
 //        It sits in the SAME linear design as the lines (free-sign coefficients), so

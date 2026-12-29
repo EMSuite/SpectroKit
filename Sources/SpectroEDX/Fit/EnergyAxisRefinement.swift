@@ -150,6 +150,8 @@ package nonisolated enum EnergyAxisRefinement {
         // The channel range is fixed on the file axis, so the data are the same for every trial.
         let y = channels.map { counts[$0] }
         // Units: u0 = offset shift / 1 eV, u1 = gain shift / 1e-4, u2 = (R - R_file) / 1 eV.
+        // Every trial starts from the last one's areas (the same columns, moved by a few eV).
+        var lastAreas: [Double]?
         func rss(_ u: [Double]) -> Double {
             let d = (options.refineOffset ? u[0] : 0) * 1e-3
             let g = (options.refineGain ? u[1] : 0) * 1e-4
@@ -166,11 +168,8 @@ package nonisolated enum EnergyAxisRefinement {
                                             background: settings.background, shapes: settings.referenceShapes,
                                             counts: counts)
             let target = (0..<y.count).map { y[$0] - design.offset[$0] }
-            let s = LeastSquaresFit.solve(nonNegative: design.nonNegative, free: design.free, y: target)
-            var mu = design.nonNegative.times(s.nonNegative)
-            if design.free.cols > 0 { let f = design.free.times(s.free); for i in 0..<mu.count { mu[i] += f[i] } }
-            var sum = 0.0
-            for i in 0..<y.count { let e = target[i] - (mu[i]); sum += e * e }
+            let (s, sum) = design.leastSquares(target, near: lastAreas)
+            lastAreas = s.nonNegative
             return sum
         }
 
