@@ -310,6 +310,30 @@ struct DemoEDXPoolTests {
             Self.say(String(format: "modest fault %.0f at %.2f keV: Si %.0f +- %.0f, factor %.2f, chi2 %.2f, warned %d", area, peak, si.net, si.sigma, si.misfitFactor, q.quality, warned ? 1 : 0))
             #expect(warned == (area > 0), "\(area) at \(peak): \(q.warnings)")
         }
+        // The default fit takes the line at 1.10 keV out of Mg instead. The footer says that the whole fit is above what a right one has, so the warning may not
+        // say that the whole does not show it.
+        var i = Self.input(c, noiseFree: false)
+        i.counts = i.counts.enumerated().map { ch, y in
+            let e = c.axis.offset + c.axis.scale * Double(ch)
+            return y + UInt64((1000 * c.axis.scale / (width * 2.5066) * exp(-0.5 * pow((e - 1.10) / width, 2))).rounded())
+        }
+        let q = try PooledQuantifier.run(i, tables: Self.tables)
+        let warning = try #require(q.warnings.first { $0.contains("by more than its noise") }, "\(q.warnings)")
+        #expect(warning.contains("Mg") && warning.contains("around this line") && !warning.contains("does not show"), "\(warning)")
+    }
+
+    /// The words of the warning by themselves: the whole fit is measured against a right one, and is called blameless only when it is.
+    /// Mutation: the undivided deviance in either comparison.
+    @Test func theMisfitWarningMeasuresTheWholeAgainstARightFit() throws {
+        let q = try PooledQuantifier.run(Self.input(Self.named("M_A"), noiseFree: false), tables: Self.tables)
+        var row = try #require(q.rows.first { $0.element == "Si" })
+        func words(_ factor: Double, _ quality: Double, _ rightFit: Double) -> String {
+            row.misfitFactor = factor
+            return PooledQuantifier.misfitWarnings([row], label: "reduced deviance", quality: quality, rightFit: rightFit).first ?? ""
+        }
+        #expect(words(1.21, 1.5, 1.1).contains("around this line") && !words(1.21, 1.5, 1.1).contains("does not show"))
+        #expect(words(1.5, 1.08, 1.09).contains("around this line") && words(1.5, 1.08, 1.09).contains("does not show"))
+        #expect(!words(1.3, 1.859, 1.1).contains("around this line"))
     }
 
     /// A weak line that the fit holds at 0, or that has another strong neighbour than Al, is warned about too.

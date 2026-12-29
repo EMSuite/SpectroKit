@@ -284,19 +284,19 @@ Cliff and Lorimer 1975. This table is not part of the seven-column count above; 
 HyperSpy multiplies the variance of every least-squares parameter by the residual sum of squares over the degrees of freedom
 (`BaseModel._calculate_parameter_std`, `_calculate_covariance`, 2.4.0), so its errors grow with the misfit. exSpy's window
 quantification gives no error at all. For Gatan's DigitalMicrograph no published formula was found (28 Dec 2026), so nothing is claimed
-to match it. The kit does what HyperSpy does, in three places: the MLLS fit (always did, equal to HyperSpy's `p_std`), the EDS fit's
-net counts and everything computed from them (`PooledQuantification.Row.misfitFactor`), and the EELS edge with its own windows
+to match it. The kit does what HyperSpy does, in three places: the MLLS fit (always did, equal to HyperSpy's `p_std`), the net counts of an
+EDS fit by least squares and everything computed from them (`PooledQuantification.Row.misfitFactor`), and the EELS edge with its own windows
 (`EdgeIntensityPixel.intensityStd`, with `signalChi2` and `backgroundChi2`). Two departures in the last two: a χ²ᵣ below 1 does not shrink the
 error (the counts' Poisson variance is known), and an EDS line also takes the χ²ᵣ of the channels around it (1.5 FWHM either side) where
-chance does not explain it (once in 1000 lines), because one missing line is lost in the average over a whole spectrum. And one addition: the
-maximum-likelihood EDS fit is scaled by its reduced deviance, where HyperSpy scales no maximum-likelihood fit. The
+chance does not explain it (once in 1000 lines), because one missing line is lost in the average over a whole spectrum. And one addition, which
+every default EDS fit uses: the maximum-likelihood fit is scaled by its reduced deviance, where HyperSpy scales no maximum-likelihood fit. The
 deviance of a right model is not always 1 per channel: a channel with 1 to 2 expected counts gives about 1.15, and a whole weak spectrum
 (20 counts per channel on average, most channels far below) 1.1. So the reduced deviance is first divided by that of a right fit
 (`PooledQuantifier.rightDeviance`, never below 1), here and where the sum peak is tested.
 
 **The rule has a limit.** It takes the misfit as random from channel to channel. A missing peak is not: with one planted on O K the
-intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 8440 ± 2995
-counts where 96 are planted. Sixteen noisy repeats of the EDS room's picture spectrum (EMSuiteUI), whose planted Mg line is wider than the detector's:
+intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 13805 ± 3774
+counts where 96 are planted (the default fit; by least squares with the split continuum 8440 ± 2995). Sixteen noisy repeats of the EDS room's picture spectrum (EMSuiteUI), whose planted Mg line is wider than the detector's:
 Mg reads 9508 of 10111 counts, scatter 108, counting error 105, enlarged error 459. So the larger error is not the scatter of repeats; it is the
 size of the misfit, and here it still falls short of the 603 counts the value is off. So the result also says in words that the value can be off by more than its error, to be shown with the
 number. EDS (`PooledQuantification.warnings`): from an enlargement of 1.2 on. EELS (`EELSModelResult.fitWarnings(pixel:edge:)`,

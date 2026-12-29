@@ -567,7 +567,7 @@ public nonisolated enum PooledQuantifier {
         let enlarged = misfitLine(rows, label: qualityLabel)
         footer.append(sigmaFitLine(label: qualityLabel, value: quality, listed: enlarged != nil, rightFit: rightFit))   // the fit's own misfit, stated beside the scope (no bar, no colour)
         if let enlarged { footer.append(enlarged) }
-        warnings += misfitWarnings(rows, label: qualityLabel, quality: quality)
+        warnings += misfitWarnings(rows, label: qualityLabel, quality: quality, rightFit: rightFit)
             + weakNeighbourWarnings(rows: rows, fit: fit, policy: policy.fit, axis: axis, background: plotBackground,
                                     isSmooth: method.background == .flexible && method.estimator == .poissonMaximumLikelihood)
         if let k = kSet {
@@ -694,16 +694,18 @@ public nonisolated enum PooledQuantifier {
     }
 
     /// From a factor of 1.2 on the result says that the enlarged sigma may not be enough: HyperSpy's rule takes the misfit as random from channel to
-    /// channel, and a line the model lacks is not. On the simulated AlMgSi pools 1000 unlisted counts at 1.10 keV move Si by 5 of its enlarged sigmas at a
-    /// factor of 1.4.
-    package static func misfitWarnings(_ rows: [PooledQuantification.Row], label: String, quality: Double) -> [String] {
+    /// channel, and a line the model lacks is not. On a simulated AlMgSi pool 1000 unlisted counts at 1.10 keV move Si by 5 of its enlarged sigmas at a
+    /// factor of 1.4 (polynomial background, least squares). The default fit keeps Si and puts Mg at 0 +- 39, where 96 are planted. `rightFit` as in `sigmaFitLine`.
+    package static func misfitWarnings(_ rows: [PooledQuantification.Row], label: String, quality: Double, rightFit: Double = 1) -> [String] {
         let bad = rows.filter { $0.failure == nil && $0.misfitFactor >= 1.2 }
         guard !bad.isEmpty else { return [] }
         let errors = bad.map { "\($0.element) \(misfitFactorText($0.misfitFactor)) times" }.joined(separator: ", ")
-        // Around the line itself, where the whole fit does not show it: a good number for the whole beside a large error would puzzle.
-        let isLocal = bad.allSatisfy { $0.misfitFactor > 1.001 * max(quality, 1).squareRoot() }
+        // Around the line itself, where its channels are worse than the whole fit. That the whole does not show it is said only of a whole that is right as
+        // the footer says it: a good number for the whole beside a large error would puzzle.
+        let isLocal = bad.allSatisfy { $0.misfitFactor > 1.001 * max(quality / rightFit, 1).squareRoot() }
+        let isWholeRight = (Double(formattedQuality(quality)) ?? .infinity) <= (Double(formattedQuality(rightFit)) ?? 1)
         let place = isLocal ? " around \(bad.count == 1 ? "this line" : "these lines")" : ""
-        let whole = isLocal ? ", which the whole fit's \(qualityText(label: label, value: quality)) does not show" : ""
+        let whole = isLocal && isWholeRight ? ", which the whole fit's \(qualityText(label: label, value: quality)) does not show" : ""
         return ["the \u{03C3} is larger than counting alone gives (\(errors)) because the fit misses the spectrum\(place) by more than its noise\(whole). "
             + "The value can be off by more: look for a missing element"]
     }
