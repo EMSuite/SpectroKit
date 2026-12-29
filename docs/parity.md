@@ -284,29 +284,34 @@ Cliff and Lorimer 1975. This table is not part of the seven-column count above; 
 HyperSpy multiplies the variance of every least-squares parameter by the residual sum of squares over the degrees of freedom
 (`BaseModel._calculate_parameter_std`, `_calculate_covariance`, 2.4.0), so its errors grow with the misfit. exSpy's window
 quantification gives no error at all. For Gatan's DigitalMicrograph no published formula was found (28 Dec 2026), so nothing is claimed
-to match it. The kit does what HyperSpy does, in three places: the MLLS fit (always did, equal to HyperSpy's `p_std`), the EDS fit's
-net counts and everything computed from them (`PooledQuantification.Row.misfitFactor`), and the EELS edge with its own windows
+to match it. The kit does what HyperSpy does, in three places: the MLLS fit (always did, equal to HyperSpy's `p_std`), the net counts of an
+EDS fit by least squares and everything computed from them (`PooledQuantification.Row.misfitFactor`), and the EELS edge with its own windows
 (`EdgeIntensityPixel.intensityStd`, with `signalChi2` and `backgroundChi2`). Two departures in the last two: a χ²ᵣ below 1 does not shrink the
 error (the counts' Poisson variance is known), and an EDS line also takes the χ²ᵣ of the channels around it (1.5 FWHM either side) where
-chance does not explain it (once in 1000 lines), because one missing line is lost in the average over a whole spectrum. And one addition: the
-maximum-likelihood EDS fit is scaled by its reduced deviance, where HyperSpy scales no maximum-likelihood fit. At 1 to 2 counts per channel
-the deviance of a right model is about 1.15 per channel, not 1, so there a good fit can be named with a factor of 1.1 (#169).
+chance does not explain it (once in 1000 lines), because one missing line is lost in the average over a whole spectrum. And one addition, which
+every default EDS fit uses: the maximum-likelihood fit is scaled by its reduced deviance, where HyperSpy scales no maximum-likelihood fit. The
+deviance of a right model is not always 1 per channel: a channel with 1 to 2 expected counts gives about 1.15, and a whole weak spectrum
+(20 counts per channel on average, most channels far below) 1.1. So the reduced deviance is first divided by that of a right fit
+(`PooledQuantifier.rightDeviance`, never below 1), here and where the sum peak is tested.
 
 **The rule has a limit.** It takes the misfit as random from channel to channel. A missing peak is not: with one planted on O K the
-intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 8440 ± 2995
-counts where 96 are planted. Sixteen noisy repeats of the EDS room's picture spectrum (EMSuiteUI), whose planted Mg line is wider than the detector's:
+intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 13805 ± 3774
+counts where 96 are planted (the default fit with the energy axis locked; by least squares with the split continuum, the axis locked too, 8440 ± 2995). Sixteen noisy repeats of the EDS room's picture spectrum (EMSuiteUI), whose planted Mg line is wider than the detector's:
 Mg reads 9508 of 10111 counts, scatter 108, counting error 105, enlarged error 459. So the larger error is not the scatter of repeats; it is the
 size of the misfit, and here it still falls short of the 603 counts the value is off. So the result also says in words that the value can be off by more than its error, to be shown with the
-number. EDS (`PooledQuantification.warnings`): from an enlargement of 1.2 on. EELS (`EELSModelResult.fitWarnings(pixel:)`,
+number. EDS (`PooledQuantification.warnings`): from an enlargement of 1.2 on. EELS (`EELSModelResult.fitWarnings(pixel:edge:)`,
 `signalMisfit`, `backgroundMisfit`): when a window's χ² is one that a right model reaches once in 1000 times, per channel or summed over 8
 blocks of channels; on the signal window the error of the extrapolated background is part of the right model. Counted on planted EELS
 spectra: a broad bump that puts O K 34 % off is caught in 38 of 40, a peak under the background window and a sharp peak at few counts in
 40 of 40; the right model is warned about in at most 3 of 1000 per window (C, N, O, Al K, Ni and Cu L3, the last two with the short
 background windows that a neighbouring edge leaves). At few counts noise can drive the exponent onto a bound; the error then leaves the
-slope out and is too small, which has its own sentence, naming the edge; a pixel without counts gets none. A fault that looks
+slope out and is too small, which has its own sentence, naming the edge (`exponentAtBound(pixel:edge:)`). A background window in
+which the fit finds no background, empty or with counts that add up to nothing, gets one too when its edge has counts: nothing is taken
+off there, and the error holds little or nothing for it. A pixel without counts gets none. A fault that looks
 like background or like the edge itself cannot be seen in χ² and gets no warning. The MLLS fit has the enlarged error but no warning of
 its own. Tests: `DemoEDXPoolTests.aWrongModelHasALargeSigma`, `aModestFaultIsWarnedAbout`, `EdgeWindowsTests.testAWrongModelHasALargeSigma`,
-`testTheWarningFindsWrongModelsAndLeavesRightOnesAlone`; for the right model the scatter test (`testIntensityStdMatchesTheScatter`) holds as before.
+`testTheWarningFindsWrongModelsAndLeavesRightOnesAlone`, `testAnEmptyBackgroundWindowUnderAnEdgeIsNamed`,
+`testOneSentenceForBothWindowsOfAnEdge`, `DemoEDXPoolTests.aRightFitOfFewCountsKeepsItsErrors`; for the right model the scatter test (`testIntensityStdMatchesTheScatter`) holds as before.
 
 ## How far the EELS cross sections may be off
 

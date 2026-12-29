@@ -258,6 +258,43 @@ struct DemoEDXPoolTests {
         #expect(likelihood.contains("reduced deviance") && !likelihood.contains("HyperSpy"))
     }
 
+    /// The maximum-likelihood fit of a weak spectrum, 20 counts per channel on average and most channels far below that: a right fit's deviance is 1.1 per
+    /// channel, and its errors stay the counting errors. The counts are drawn from a fit's own model, so that the model is right. Red before: every sigma
+    /// enlarged by the root of that, 1.05 (SpectroKit#169).
+    @Test func aRightFitOfFewCountsKeepsItsErrors() throws {
+        var i = Self.input(Self.named("M_A"), noiseFree: true, policy: Self.withoutSumPeaks)
+        i.method.estimator = .poissonMaximumLikelihood
+        let model = try PooledQuantifier.run(i, tables: Self.tables).plotModel
+        let scale = 20 / (model.reduce(0, +) / Double(model.filter { $0 > 0 }.count))
+        var rng = Xoshiro256StarStar(seed: 169)
+        i.counts = model.map { UInt64(rng.poisson($0 * scale)) }
+        let q = try PooledQuantifier.run(i, tables: Self.tables), right = PooledQuantifier.rightDeviance(q.fit)
+        Self.say(String(format: "few counts: reduced deviance %.3f, a right fit's %.3f, factors %@", q.quality, right, q.rows.map { String(format: "%@ %.3f", $0.element, $0.misfitFactor) }.joined(separator: " ")))
+        #expect(right > 1.02 && q.quality > 1.02 && abs(q.quality / right - 1) < 0.05, "\(q.quality) \(right)")
+        #expect(q.rows.allSatisfy { $0.misfitFactor < 1.01 } && !q.footerLines.contains { $0.contains("enlarged") }, "\(q.footerLines)")
+        #expect(q.footerLines.contains { $0.contains("what a right fit has with so few counts in many channels") }, "\(q.footerLines)")
+        // The test for sum peaks scales its error by the same ratio, about 1 here; with the deviance alone it would ask 5 % more of a sum peak. The
+        // least-squares fit's misfit is its chi-squared.
+        #expect(PooledQuantifier.sumPeakMisfit(q.fit, estimator: .poissonMaximumLikelihood) == q.fit.reducedDeviance / right)
+        #expect(PooledQuantifier.sumPeakMisfit(q.fit, estimator: .leastSquares) == q.fit.pearsonReducedChiSquared)
+    }
+
+    /// A fault beside one line in a fit that is good as a whole: the run itself leaves the listed line out of its sentence about counting statistics.
+    /// Mutation: `listed: false` in `PooledQuantifier.run`.
+    @Test func aGoodFitWithOneBadLineSaysWhichErrorsAreCountingOnes() throws {
+        let c = Self.named("M_A"), width = 0.035
+        var i = Self.input(c, noiseFree: false)
+        i.counts = zip(i.counts.indices, c.expected).map { ch, y in
+            let z = (c.axis.offset + c.axis.scale * Double(ch) - 1.10) / width
+            let line = 2000 * c.axis.scale / (width * 2.5066) * exp(-0.5 * z * z)
+            return UInt64((y + line).rounded())
+        }
+        let q = try PooledQuantifier.run(i, tables: Self.tables)
+        Self.say("one bad line: \(q.quality) " + q.footerLines.filter { $0.contains("\u{03C3}") }.joined(separator: " | "))
+        #expect(q.quality < 1, "the premise: counts without noise and one fault")
+        #expect(q.footerLines.contains { $0.contains("1 or less and the line is not listed below") } && q.footerLines.contains { $0.contains("enlarged where the fit is bad") }, "\(q.footerLines)")
+    }
+
     /// Smaller faults, which the enlarged sigma alone does not cover: an unlisted line of 2000 counts at 2.00 keV or 1000 at 1.10 keV moves Si by about 5
     /// of its sigmas. The result says so for Si. Without the line it does not.
     @Test func aModestFaultIsWarnedAbout() throws {
@@ -273,6 +310,32 @@ struct DemoEDXPoolTests {
             Self.say(String(format: "modest fault %.0f at %.2f keV: Si %.0f +- %.0f, factor %.2f, chi2 %.2f, warned %d", area, peak, si.net, si.sigma, si.misfitFactor, q.quality, warned ? 1 : 0))
             #expect(warned == (area > 0), "\(area) at \(peak): \(q.warnings)")
         }
+        // The default fit takes the line at 1.10 keV out of Mg instead. The footer says that the whole fit is above what a right one has, so the warning may not
+        // say that the whole does not show it.
+        var i = Self.input(c, noiseFree: false)
+        i.method.background = QuantificationMethod().background
+        i.method.estimator = QuantificationMethod().estimator
+        i.counts = i.counts.enumerated().map { ch, y in
+            let e = c.axis.offset + c.axis.scale * Double(ch)
+            return y + UInt64((1000 * c.axis.scale / (width * 2.5066) * exp(-0.5 * pow((e - 1.10) / width, 2))).rounded())
+        }
+        let q = try PooledQuantifier.run(i, tables: Self.tables)
+        let warning = try #require(q.warnings.first { $0.contains("by more than its noise") }, "\(q.warnings)")
+        #expect(warning.contains("Mg") && warning.contains("around this line") && !warning.contains("does not show"), "\(warning)")
+    }
+
+    /// The words of the warning by themselves: the whole fit is measured against a right one, and is called blameless only when it is.
+    /// Mutation: the undivided deviance in either comparison.
+    @Test func theMisfitWarningMeasuresTheWholeAgainstARightFit() throws {
+        let q = try PooledQuantifier.run(Self.input(Self.named("M_A"), noiseFree: false), tables: Self.tables)
+        var row = try #require(q.rows.first { $0.element == "Si" })
+        func words(_ factor: Double, _ quality: Double, _ rightFit: Double) -> String {
+            row.misfitFactor = factor
+            return PooledQuantifier.misfitWarnings([row], label: "reduced deviance", quality: quality, rightFit: rightFit).first ?? ""
+        }
+        #expect(words(1.21, 1.5, 1.1).contains("around this line") && !words(1.21, 1.5, 1.1).contains("does not show"))
+        #expect(words(1.5, 1.08, 1.09).contains("around this line") && words(1.5, 1.08, 1.09).contains("does not show"))
+        #expect(!words(1.3, 1.859, 1.1).contains("around this line"))
     }
 
     /// A weak line that the fit holds at 0, or that has another strong neighbour than Al, is warned about too.

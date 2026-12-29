@@ -110,7 +110,7 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     /// `policy (non-default): fit.sumPeaks = off`.
     public var sumPeaks: SumPeakRule
     /// The c / sigma_c a pile-up coefficient needs under `.whenSignificant`, sigma_c scaled by the square root of the self-pair fit's
-    /// reduced chi2 (or deviance) when that is above 1. Default 3: a stated choice, not a measured false-keep rate (c is clipped at 0,
+    /// reduced chi2 (or its reduced deviance over that of a right fit) when that is above 1. Default 3: a stated choice, not a measured false-keep rate (c is clipped at 0,
     /// and the rate holds only for a model that fits; a real line under the self pair is read as pile-up whatever the level).
     public var sumPeakSignificance: Double
     /// The table tying each family's sub-lines to its alpha line (`EDSLineWeights`). Default `.exspy`, the parity path; `.epq` ties the K
@@ -307,8 +307,8 @@ public nonisolated enum SumPeakRule: String, Sendable, Codable, CaseIterable {
     case always
 
     /// c / (sigma_c sqrt(max(misfit, 1))) of a sum-peak fit: NaN when no pair lies in the fitted range (nothing was tested) or there
-    /// is no sigma, 0 when c is held at 0. sigma_c is counting statistics (Var(data) = model); `misfit` (the fit's reduced chi2 or
-    /// deviance) scales it, so a misfit near E_i + E_j does not pass as pile-up on a fit that is far from chi2_red = 1.
+    /// is no sigma, 0 when c is held at 0. sigma_c is counting statistics (Var(data) = model); `misfit` (the fit's reduced chi2, or its
+    /// reduced deviance over that of a right fit) scales it, so a misfit near E_i + E_j does not pass as pile-up on a fit that is far from chi2_red = 1.
     package static func significance(_ r: SumEscapeResult, misfit: Double) -> Double {
         guard let c = r.sumCoefficient, !r.sumPeaks.isEmpty else { return .nan }
         if r.sumCoefficientAtBound || c == 0 { return 0 }

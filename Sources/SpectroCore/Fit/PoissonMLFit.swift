@@ -81,6 +81,20 @@ package nonisolated enum PoissonMLFit {
         return 2 * d
     }
 
+    /// What one channel adds to the deviance on average when the model is right and expects `mu` counts there: E[2 (y ln(y/mu) - (y - mu))], y Poisson.
+    /// It is 1 only for many counts: 1.15 at one, 1.05 at five, 1.009 at twenty, and below 1 under half a count. Summed term by term; from 30 counts
+    /// on 1 + 1/(6 mu) + 1/(6 mu^2), right to 2e-5.
+    package static func expectedDeviance(_ mu: Double) -> Double {
+        guard mu > 0, mu.isFinite else { return mu > 0 ? 1 : 0 }
+        if mu >= 30 { return 1 + 1 / (6 * mu) + 1 / (6 * mu * mu) }
+        var chance = exp(-mu), sum = 0.0, y = 0.0
+        while y <= mu || chance * y > 1e-14 {
+            y += 1; chance *= mu / y
+            sum += 2 * chance * y * log(y / mu)
+        }
+        return sum
+    }
+
     package static func solve(
         nonNegative n: ColumnMatrix, free f: ColumnMatrix = ColumnMatrix(rows: 0, cols: 0),
         y: [Double], offset: [Double]? = nil, settings: IRLSSettings = IRLSSettings(),

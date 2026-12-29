@@ -286,6 +286,7 @@ struct EdgeWindowsTests {
             #expect(try relative(wrong) > 0.05)
             #expect(!quiet.contains { $0.hasPrefix("O K1") }, "\(quiet)")
             #expect(warnings.contains { $0.hasPrefix("O K1: the fit misses the counts in the signal window by more") }, "\(warnings)")
+            #expect(warnings.filter { $0.hasPrefix("O K1: the fit misses") }.count == 1, "\(warnings)")
             print("EELS wrong model, dose \(dose): off by \(wrong.intensity! / truth - 1), sigma \(try relative(wrong)), right model \(try relative(right)), chi2 \(wrong.signalChi2!)")
         }
     }
@@ -371,8 +372,8 @@ struct EdgeWindowsTests {
         #expect(background >= 250 && signal < background / 2)
         for (p, pixel) in r.pixels.enumerated() {
             for w in r.fitWarnings(pixel: p) where w.contains("was enlarged") {
-                let chi = w.contains("signal window") ? pixel[0].signalChi2 : pixel[0].backgroundChi2
-                #expect(try #require(chi) >= 1.1, "\(w)")
+                let signal = w.contains("signal window") ? pixel[0].signalChi2 ?? 0 : 0, background = w.contains("in the background window") ? pixel[0].backgroundChi2 ?? 0 : 0
+                #expect(max(signal, background) >= 1.1, "\(w)")
             }
         }
     }
@@ -468,5 +469,70 @@ struct EdgeWindowsTests {
         #expect(sentences(stripped, 0).count == 1 && sentences(stripped, 0).allSatisfy { $0.hasPrefix("C K1") }, "\(sentences(stripped, 0))")
         let back = try JSONDecoder().decode(EELSModelResult.self, from: JSONEncoder().encode(held))
         #expect(back.exponentRange == 3.5 ... 6 && back.fitWarnings(pixel: 0) == held.fitWarnings(pixel: 0))
+        // Edge by edge, for a table with a row for each: only the edge concerned is flagged, and the pixel's sentences are the edges' in their order.
+        func flags(_ r: EELSModelResult, _ pixel: Int) -> [Bool] { edges.indices.map { r.exponentAtBound(pixel: pixel, edge: $0) } }
+        #expect(flags(held, 0) == [true, true, false] && flags(held, 1) == [false, false, false] && flags(plain, 0) == [false, false, false])
+        #expect(held.fitWarnings(pixel: 0) == edges.indices.flatMap { held.fitWarnings(pixel: 0, edge: $0) } && held.fitWarnings(pixel: 0, edge: 2).isEmpty)
+        for (pixel, edge) in [(-1, 0), (2, 0), (0, -1), (0, 3)] {
+            #expect(!held.exponentAtBound(pixel: pixel, edge: edge) && held.fitWarnings(pixel: pixel, edge: edge).isEmpty, "\(pixel) \(edge)")
+        }
+        // The joint fit has one background: its flag is every edge's, and with no sigma there is no sentence.
+        let joint = try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, options: EELSModelOptions(exponentRange: 3.5 ... 6))
+        #expect(joint.exponentAtBound == [true, true] && flags(joint, 0) == [true, true, true] && flags(joint, 1) == [false, false, false])
+        #expect(joint.fitWarnings(pixel: 0).isEmpty)
+    }
+
+    /// An edge missed in both windows gets one sentence with both, and none on a spectrum that is said not to hold raw counts, where the slope's sentence stays.
+    @Test func testOneSentenceForBothWindowsOfAnEdge() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let counts = clean.counts.enumerated().map { c, y -> Double in
+            let e = 150 + 0.75 * Double(c)
+            return 100 * y * (1 + exp(-pow((e - 550) / 4, 2)) + 0.5 * exp(-pow((e - 500) / 4, 2)))
+        }
+        let core = try CoreLossSpectrumImage(nx: 1, ny: 1, channels: axis.size, counts: counts, energyOffsetEV: 150, energyScaleEV: 0.75)
+        let r = try EELSModelFit.fit(coreLoss: core, edges: [.carbonK, .nitrogenK, .oxygenK], microscope: mic, edgeWindows: defaultWindows())
+        #expect(r.pixels[0][2].signalMisfit == true && r.pixels[0][2].backgroundMisfit == true, "the premise")
+        let said = r.fitWarnings(pixel: 0, edge: 2)
+        #expect(said.count == 1 && said[0].hasPrefix("O K1: the fit misses the counts in the signal window (\u{03C7}\u{00B2}/dof ")
+            && said[0].contains(") and in the background window (\u{03C7}\u{00B2}/dof ") && said[0].contains(") by more than their noise. The \u{03C3} was enlarged"), "\(said)")
+        #expect(r.fitWarnings(pixel: 0, edge: 2, rawCounts: false).isEmpty)
+        let steep = try EELSModelFit.fit(coreLoss: core, edges: [.carbonK, .nitrogenK, .oxygenK], microscope: mic, options: EELSModelOptions(exponentRange: 3.5 ... 6),
+                                         edgeWindows: defaultWindows())
+        let slope = steep.fitWarnings(pixel: 0, edge: 0, rawCounts: false)
+        #expect(slope.count == 1 && slope[0].hasPrefix("C K1: the background's exponent ended on the limit"), "\(slope)")
+    }
+
+    /// An edge above a background window without counts, as in one pixel of a map taken with few electrons: the fit takes no background off, and its sigma is the
+    /// signal's alone. The result says so for that edge, and for no pixel that is empty altogether (SpectroKit#169).
+    @Test func testAnEmptyBackgroundWindowUnderAnEdgeIsNamed() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK], windows = defaultWindows()
+        var counts = clean.counts.map { $0.rounded() }
+        for k in 0 ..< axis.size where windows[1].backgroundEV.contains(axis.energy(ofChannel: k)) { counts[k] = 0 }
+        let core = try CoreLossSpectrumImage(nx: 2, ny: 1, channels: axis.size, counts: counts + [Double](repeating: 0, count: axis.size), energyOffsetEV: 150, energyScaleEV: 0.75)
+        let r = try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, edgeWindows: windows)
+        #expect(r.edgeBackgrounds?[0][1]?.a == 0 && (r.pixels[0][1].intensity ?? 0) > 0, "the premise")
+        let said = r.fitWarnings(pixel: 0, edge: 1)
+        #expect(said.last?.hasPrefix("N K1: the fit found no background in its background window") == true && !r.exponentAtBound(pixel: 0, edge: 1), "\(said)")
+        for edge in [0, 2] { #expect(!r.fitWarnings(pixel: 0, edge: edge).contains { $0.contains("found no background") }) }
+        #expect(r.fitWarnings(pixel: 1).isEmpty)
+
+        // Saved before the range was kept: the pixel's flag is set, for the empty window here, and no edge is named for its slope.
+        var kept = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(r)) as? [String: Any])
+        #expect(kept.removeValue(forKey: "exponentRange") != nil)
+        let old = try JSONDecoder().decode(EELSModelResult.self, from: JSONSerialization.data(withJSONObject: kept))
+        #expect(old.exponentRange == nil && old.exponentAtBound[0], "the premise")
+        #expect(old.fitWarnings(pixel: 0) == r.fitWarnings(pixel: 0) && edges.indices.allSatisfy { !old.exponentAtBound(pixel: 0, edge: $0) }, "\(old.fitWarnings(pixel: 0))")
+    }
+
+    /// Counts from which a dark reference was taken off can add up to less than nothing, with single channels above zero: no background is found there either.
+    @Test func testABackgroundWindowOfNoiseAroundZeroIsNamed() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let windows = defaultWindows()
+        var counts = clean.counts.map { $0.rounded() }
+        for k in 0 ..< axis.size where windows[1].backgroundEV.contains(axis.energy(ofChannel: k)) { counts[k] = k % 2 == 0 ? 3 : -4 }
+        let core = try CoreLossSpectrumImage(nx: 1, ny: 1, channels: axis.size, counts: counts, energyOffsetEV: 150, energyScaleEV: 0.75)
+        let r = try EELSModelFit.fit(coreLoss: core, edges: [.carbonK, .nitrogenK, .oxygenK], microscope: mic, edgeWindows: windows)
+        #expect(r.edgeBackgrounds?[0][1]?.a == 0 && r.fitWarnings(pixel: 0, edge: 1).last?.hasPrefix("N K1: the fit found no background in") == true, "\(r.fitWarnings(pixel: 0))")
     }
 }
