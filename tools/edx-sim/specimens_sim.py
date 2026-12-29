@@ -83,7 +83,7 @@ SPECIMENS = {
 }
 # The nine of the committed fixture: no aluminium in any, and on each the shipped background names exactly the elements that are there. On
 # six of them another background of the comparison names a wrong element or misses one (docs/parity.md, "The proposer's background").
-FIXTURE = [("steel316", 1e6), ("gaas", 1e5), ("sic", 1e6), ("srtio3", 1e6), ("linbo3", 1e5), ("ceo2", 1e6), ("mos2", 1e6), ("apatite", 1e5), ("b_ni", 1e6)]
+FIXTURE = [("steel316", 1e6), ("gaas", 1e6), ("sic", 1e6), ("srtio3", 1e6), ("linbo3", 1e5), ("ceo2", 1e6), ("mos2", 1e6), ("apatite", 1e5), ("b_ni", 1e6)]
 
 
 def mac(el, e):

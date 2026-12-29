@@ -380,20 +380,23 @@ adds (tier proposed) that the specimen does not hold; "right" counts the element
 | one piece, order 14 | 36 | 6 | 26 | 177 |
 | the quantification's smooth curve | 46 | 3 | 26 | 193 |
 
-So it stays. The step at 1.56 keV does no harm without Al, and two pieces follow the bend of an absorbed continuum near 1 keV better than one. The
+So it stays: it names the fewest wrong elements in total, though not for every specimen. In the Fe-Pt film at 1e7 counts it names P, S, Ga, F and Ni and misses Fe, Cu and
+Pt, where one piece of order 14 finds Fe and Cu and adds nothing wrong; in Bi₂Te₃ and LiNbO₃ from 1e6 counts it adds one or two elements that another background does not.
+Taking the better fit of the split and of order 14 (the lower reduced χ²) gives 16, 2, 15 and 198 for twice the time, too small a gain to change it on these spectra. The
 smooth curve is no use here: before any element is on the list it follows crowded L lines (CeO₂, lead zirconate titanate, BaTiO₃, Bi₂Te₃), and the
-elements under them are not found. Elements shown only as possible were counted too; there the four differ little (the smooth curve shows the fewest).
+elements under them are not found. Among the elements shown only as possible the order turns round: the shipped background shows the most that are not there, 734, 188 and
+449 in the three sets, the smooth curve 632, 148 and 393.
 
 The simulated spectra are 46 specimens at 1e5, 1e6 and 1e7 counts (`tools/edx-sim/specimens_sim.py --all`: films at 200 kV and bulk at 10 to 20 kV). The
 measured ones are the public files of the section above without FePt and TM002; which elements belong there was judged from the records' descriptions, with room
 for contamination and holder. What this does not show: the thresholds of the identification loop were chosen with the shipped background, and an
 edge at the specimen's own elements was not tried, because none is known before the first fit.
-Test: `ProposerWithoutAluminiumTests` (nine of the simulated specimens; on six of them another of the four names a wrong element or misses one).
+Test: `ProposerWithoutAluminiumTests` (nine of the simulated specimens on which the shipped background is right; each of the other three fails on at least one of them).
 
 ## The reference element
 
 With no reference named, the ratio column and the k-factors are taken against the element with the largest net counts (SpectroKit#161); before, against Al wherever
-Al was quantified. The at% do not depend on it. Their errors do: the reference carries no k-factor uncertainty of its own, the others 20 % each, so with a trace of
+Al was quantified. The at% do not depend on it. With computed k-factors their errors do: the reference carries no k-factor uncertainty of its own, the others 20 % each, so with a trace of
 Al as everybody's reference both Fe and Cr of a steel carried one. In a planted steel (18.7 at% Cr) the error of Cr was 3.1 at% without Al on the list and
 4.1 with it; now it is 3.1 in both. A method recorded before has no `referenceRule` and replays against Al.
 Tests: `QuantificationPolicyTests.testATraceOfAluminiumLeavesTheOtherErrorsAlone`, `testAMethodRecordedBeforeTheRuleReplaysAgainstAl`.

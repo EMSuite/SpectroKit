@@ -243,7 +243,8 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
 public nonisolated struct AbundancePolicy: Sendable, Equatable, Codable {
     /// The element the k-free ratios and the k-factor reference are taken against when none is typed (`QuantificationMethod.kReference`):
     /// this one if it is quantified and measured, otherwise the element with the largest net. Default nil: the method's own rule
-    /// (`QuantificationMethod.referenceRule`), the largest net. It was "Al" for every specimen before SpectroKit#161.
+    /// (`QuantificationMethod.referenceRule`), the largest net. It was "Al" for every specimen before SpectroKit#161,
+    /// so a method recorded before then takes Al where this is nil; set its `referenceRule` for the largest net.
     public var fallbackReference: String?
     /// The silicon-drift-detector layers of the computed k-factors' efficiency. Default the generic SDD model's.
     public var detector: DetectorLayers
