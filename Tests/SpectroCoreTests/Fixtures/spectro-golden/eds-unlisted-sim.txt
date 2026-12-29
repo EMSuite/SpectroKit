@@ -29,6 +29,7 @@ seed0.four.quantification.method.polynomialOrder = nil
 seed0.four.quantification.method.lockEnergyAxis = nil
 seed0.four.quantification.method.fitToKeV = nil
 seed0.four.quantification.method.densityGPerCm3 = nil
+seed0.four.quantification.method.referenceRule = nil
 seed0.four.quantification.rows: array 4
 seed0.four.quantification.rows[0].element = "O"
 seed0.four.quantification.rows[0].groupID = "O_Ka"
@@ -1406,6 +1407,7 @@ seed0.seven.quantification.method.polynomialOrder = nil
 seed0.seven.quantification.method.lockEnergyAxis = nil
 seed0.seven.quantification.method.fitToKeV = nil
 seed0.seven.quantification.method.densityGPerCm3 = nil
+seed0.seven.quantification.method.referenceRule = nil
 seed0.seven.quantification.rows: array 4
 seed0.seven.quantification.rows[0].element = "O"
 seed0.seven.quantification.rows[0].groupID = "O_Ka"

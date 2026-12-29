@@ -366,6 +366,41 @@ faster one: 111 ms for 3 elements and 164 ms for 8 (2048 channels, axis refined,
 Tests: `SmoothBackgroundTests`, `DefaultBackgroundTests`, `SpectroscopyFitRangeTests.testP1cTheDefaultFitReadsTiRight` and
 `testAForgottenLineGoesPartlyIntoTheBackground`.
 
+## The proposer's background
+
+Auto ID (`ElementProposer` through `FitSettings.standard`) keeps the empirical continuum split at the Al K edge, for every specimen, although the
+quantification left it. The question was whether an edge made for Al harms specimens without Al (SpectroKit#160). exSpy proposes no elements, so
+there is no reference to follow; it was measured, on Linux, with the axis refined as the EDS room does it. "Wrong" is an element the proposer
+adds (tier proposed) that the specimen does not hold; "right" counts the elements added that are, or may well be, in it.
+
+| background of the proposer's fit | wrong, 111 simulated spectra without Al | wrong, 27 with Al | wrong, 32 public measured spectra | right, the same 32 |
+|---|---|---|---|---|
+| split at Al K, orders 9 and 5 (shipped) | **21** | **1** | **15** | **196** |
+| one piece, order 9 | 42 | 8 | 31 | 175 |
+| one piece, order 14 | 36 | 6 | 26 | 177 |
+| the quantification's smooth curve | 46 | 3 | 26 | 193 |
+
+So it stays: it names the fewest wrong elements in total, though not for every specimen. In the Fe-Pt film at 1e7 counts it names P, S, Ga, F and Ni and misses Fe, Cu and
+Pt, where one piece of order 14 finds Fe and Cu and adds nothing wrong; in Bi₂Te₃ and LiNbO₃ from 1e6 counts it adds one or two elements that another background does not.
+Taking the better fit of the split and of order 14 (the lower reduced χ²) gives 16, 2, 15 and 198 for twice the time, too small a gain to change it on these spectra. The
+smooth curve is the worst on the simulated specimens without Al: before any element is on the list it follows crowded L lines (CeO₂, lead zirconate titanate, BaTiO₃, Bi₂Te₃), and the
+elements under them are not found. Among the elements shown only as possible the order turns round: the shipped background shows the most that are not there, 734, 188 and
+449 in the three sets, the smooth curve 632, 148 and 393.
+
+The simulated spectra are 46 specimens at 1e5, 1e6 and 1e7 counts (`tools/edx-sim/specimens_sim.py --all`: films at 200 kV and bulk at 10 to 20 kV). The
+measured ones are the public files of the section above without FePt and TM002; which elements belong there was judged from the records' descriptions, with room
+for contamination and holder. What this does not show: the thresholds of the identification loop were chosen with the shipped background, and an
+edge at the specimen's own elements was not tried, because none is known before the first fit.
+Test: `ProposerWithoutAluminiumTests` (nine of the simulated specimens on which the shipped background is right; each of the other three fails on at least one of them).
+
+## The reference element
+
+With no reference named, the ratio column and the k-factors are taken against the element with the largest net counts (SpectroKit#161); before, against Al wherever
+Al was quantified. The at% do not depend on it. With computed k-factors their errors do: the reference carries no k-factor uncertainty of its own, the others 20 % each, so with a trace of
+Al as everybody's reference both Fe and Cr of a steel carried one. In a planted steel (18.7 at% Cr) the error of Cr was 3.1 at% without Al on the list and
+4.1 with it; now it is 3.1 in both. A method recorded before has no `referenceRule` and replays against Al.
+Tests: `QuantificationPolicyTests.testATraceOfAluminiumLeavesTheOtherErrorsAlone`, `testAMethodRecordedBeforeTheRuleReplaysAgainstAl`.
+
 ## A weak line below a strong one: Mg beside Al
 
 On the simulated AlMgSi pools (Mg 0.6 at%, Al Kα about 300 times stronger, no noise, energy axis locked) Mg Kα reads 6 % too low to 2 % too high with the default when every
@@ -493,6 +528,7 @@ on a Velox spectrum image, the EELS power-law fit, edge quantification and the l
   example (`EDS_TEM_FePt_nanoparticles`, no Al; exSpy 0.3.2, a Python re-implementation of the kit's continuum, not the kit, fitted
   0.2 to 20 keV with exSpy's own line shapes): the Al-edge step lowered the residual sum of squares from 1.263e8 to 1.085e8 and moved
   Fe K-alpha from 1838 to 1970 counts (+7.2 %) and Pt L-alpha from 13430 to 13819 (+2.9 %) against the same continuum with no edge,
-  a free parameter with no physical cause there. The proposer's fit (`FitSettings.standard`) still uses the empirical continuum.
+  a free parameter with no physical cause there. The proposer's fit (`FitSettings.standard`) still uses the empirical
+  continuum, on a measurement ("The proposer's background").
 - **Axis refinement:** offset and gain trade off on lines that span little of the axis
   (`AxisGateTests.testE3RefinementRecoversPlantedOffsetAndGain`).

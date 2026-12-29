@@ -67,7 +67,7 @@ struct QuantificationMethodTests {
     /// (Recorded from the first run, not predicted - see the lane report.)
     /// Mutation: change any default (e.g. `sigmaK = 0.2` -> `0.3`) — red.
     @Test func testTheDefaultMethodHashIsPinned() {
-        #expect(QuantificationMethod().hash == "bb01b4f903a58b6f1efa01de3b7922df48f7414905670a1c37912f3e429677c5")
+        #expect(QuantificationMethod().hash == "1404317057377cb9292f2b4b39b6c4c4de21c059ff8697bc4e9a69afc33e2bda")
     }
 
     /// A method this build cannot read is refused, never read as another one.

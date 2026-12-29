@@ -13,6 +13,7 @@ Poisson counts from. NumPy only; the FFAST mass absorption table is SpectroEDX's
 | `dead_layer_sim.py` | `eds-dead-layer-truth.json` (the same pool through a detector Si dead layer of 0.3 µm) |
 | `realistic_l_sim.py` (standard library only) | `eds-realistic-l-sim.json` |
 | `unlisted_sim.py` (standard library only) | `eds-unlisted-sim.json` |
+| `specimens_sim.py` (its own model; needs exSpy and SciPy) | `eds-specimens-sim.json` (nine specimens without Al; `--all`: 46 at three count levels) |
 
 Run each as `EDX_SIM_KBETA=exspy References/python/bin/python -I -B tools/edx-sim/<script>.py <out.json>` (`tools/reference/setup.sh`
 first) to reproduce the committed fixture; without `EDX_SIM_KBETA` the K-beta lines are planted at EPQ's weights (below).

@@ -33,6 +33,9 @@
 //  New lines `absorptionDensity = nil` and `fitRange.beamReachKeV`; new words of the warning about a bad fit, and with it the CSV hashes. Carried over from Linux
 //  the same way.
 //
+//  29 Dec 2026 (the strongest line as reference, SpectroKit#161): the scenarios keep the rule they were recorded with (Al), and not one number
+//  moved. New lines `referenceRule = nil`, nine in four files, put in by hand after a run on Linux with and without the change.
+//
 
 import Testing
 import Foundation
@@ -169,6 +172,7 @@ enum GoldenQ {
         var m = QuantificationMethod()
         m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.version = 1                         // the recorded method's version (the baseline dumps it; 2 since #156)
+        m.referenceRule = nil                 // recorded before #161: ratios and k-factors against Al
         m.elements = elements.map { QuantificationMethod.ElementState(symbol: $0.0, role: $0.1, isManual: false) }
         m.beamEnergyKeV = 200          // the GMS EDS object does not state it
         return m
@@ -228,6 +232,7 @@ enum SpectroGolden {
         var m = QuantificationMethod()
         m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.version = 1                         // the recorded method's version (the baseline dumps it; 2 since #156)
+        m.referenceRule = nil                 // recorded before #161: ratios and k-factors against Al
         m.elements = quantify.map { .init(symbol: $0, role: .quantify, isManual: false) } + fitOnly.map { .init(symbol: $0, role: .fitOnly, isManual: false) }
         m.beamEnergyKeV = beam
         m.absorptionCorrection = false

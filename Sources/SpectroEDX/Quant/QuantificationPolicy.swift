@@ -73,6 +73,7 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     /// Energies, ascending, keV, where the empirical continuum may step (absorption edges). Default the Al K edge, 1.5596 keV. Read
     /// only by the empirical continuum (`QuantificationMethod.Background.empiricalWithAlEdge`, and the proposer's `FitSettings.standard`);
     /// the quantification's default background, the smooth curve, has no edge.
+    /// The proposer keeps the edge for specimens without Al too, on a measurement (docs/parity.md, "The proposer's background").
     public var continuumEdges: [Double]
     /// Bernstein basis with non-negative coefficients (the continuum cannot go negative). False: free-sign monomials.
     public var continuumNonNegative: Bool
@@ -241,7 +242,9 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
 /// What the library decided about the step from fitted nets to composition and its uncertainty terms.
 public nonisolated struct AbundancePolicy: Sendable, Equatable, Codable {
     /// The element the k-free ratios and the k-factor reference are taken against when none is typed (`QuantificationMethod.kReference`):
-    /// this one if it is quantified and measured, otherwise the element with the largest net. Default "Al"; nil always takes the largest net.
+    /// this one if it is quantified and measured, otherwise the element with the largest net. Default nil: the method's own rule
+    /// (`QuantificationMethod.referenceRule`), the largest net. It was "Al" for every specimen before SpectroKit#161,
+    /// so a method recorded before then takes Al where this is nil; set its `referenceRule` for the largest net.
     public var fallbackReference: String?
     /// The silicon-drift-detector layers of the computed k-factors' efficiency. Default the generic SDD model's.
     public var detector: DetectorLayers
@@ -257,7 +260,7 @@ public nonisolated struct AbundancePolicy: Sendable, Equatable, Codable {
     /// reference does.
     public var singleLine: SingleLineRule
 
-    public init(fallbackReference: String? = "Al", detector: DetectorLayers = DetectorLayers(),
+    public init(fallbackReference: String? = nil, detector: DetectorLayers = DetectorLayers(),
                 absorptionConvergencePercent: Double = 1e-7, absorptionMaxIterations: Int = 200,
                 derivativeRelativeStep: Double = 0.01, singleLine: SingleLineRule = .refuse) {
         self.fallbackReference = fallbackReference; self.detector = detector
@@ -361,7 +364,7 @@ public nonisolated struct QuantificationPolicy: Sendable, Equatable, Codable {
     }
 
     /// The footer line for a non-default policy: every field that differs from the default, `path = value`, sorted by path. A field
-    /// that is nil (`fallbackReference`, `continuumEfficiency`) while the default has a value is named as `path = nil`; an array is
+    /// that is nil while the default has a value (none today) is named as `path = nil`; an array is
     /// written `[5, 4]`, a Bool `true` or `false`. nil for the default.
     public var footerLine: String? {
         guard !isDefault else { return nil }

@@ -129,16 +129,16 @@ print("validation:", PooledQuantification.abundanceValidation, "(agreement with 
 
 ```
 proposed elements: Mg Si Al
-Mg 58.08 at.% +- 5.20
-Si 13.96 at.% +- 2.92
-Al 27.96 at.% +- 3.39
+Mg 58.08 at.% +- 3.65
+Si 13.96 at.% +- 2.54
+Al 27.96 at.% +- 4.12
 validation: none (agreement with exSpy is not validation)
 ```
 
 The planted line areas are 24000 : 12000 : 6000 counts; the fit's net counts are `result.rows[].net`. The
 atomic percentages are those areas divided by computed k-factors (Bote-Salvat cross sections, Krause fluorescence yields, the
 EPQ detector efficiency), which are not validated; the sigma combines the counting statistics with a 20 % uncertainty on each
-k-factor. A computed k covers K lines only: for an element whose only line in range is an L or M line the result says so
+k-factor but the reference element's (the strongest line, here Mg). A computed k covers K lines only: for an element whose only line in range is an L or M line the result says so
 instead of giving a percentage (`abundanceRefusal`), and you may type a k-factor (`QuantificationMethod.typedK`).
 
 ## Quick start: EELS thickness
