@@ -134,6 +134,8 @@ public nonisolated struct EDSFitResult: FittedAmplitudes, Sendable {
     package var converged: Bool
     package var irls: IRLSSettings?
     package var devianceHistory: [Double]
+    /// The coefficients of the design's non-negative columns as solved: the start (`near`) of a fit of a slightly changed design.
+    package var nonNegativeSolution: [Double]
 
     package var count: Int { values.count }
     public func sigma(at i: Int) -> Double { max(covariance[i * count + i], 0).squareRoot() }
@@ -181,9 +183,10 @@ package nonisolated enum EDSFit {
         }
     }
 
-    /// Fits a prebuilt design (the refinement builds many).
+    /// Fits a prebuilt design (the refinement builds many). `near`: `nonNegativeSolution` of a fit of nearly the same design; it only
+    /// shortens the search for the same minimum.
     package static func fit(design: LinearDesign, model: EDSLineModel, counts: [Double], settings: FitSettings,
-                            computeCovariance: Bool = true,
+                            computeCovariance: Bool = true, near: [Double]? = nil,
                             escapeRatioWarning: Double = FitPolicy.default.escapeRatioWarning) -> EDSFitResult {
         let channels = design.channels
         let y = channels.map { counts[$0] }
@@ -199,12 +202,16 @@ package nonisolated enum EDSFit {
         let label: String
         switch settings.method {
         case .leastSquares:
-            let s = LeastSquaresFit.solve(nonNegative: nn, free: ff, y: target)
+            let s = design.leastSquares(target, near: near).solution
             x = s.nonNegative; b = s.free; iterations = s.iterations; converged = s.converged
             exit = s.converged ? "converged" : !s.answered ? IRLSExit.notFinite.rawValue : "cap reached"
             label = LeastSquaresFit.label
         case .poissonML(let ir):
-            let s = PoissonMLFit.solve(nonNegative: nn, free: ff, y: y, offset: design.offset, settings: ir)
+            // The iteration itself starts at `near` too, which saves most of its rounds in the sum-peak search. It moves the end point
+            // within the tolerance, so it is kept to the background no stored method has: the older ones replay bit for bit.
+            let start = design.penalty != nil && ff.cols == 0 ? near : nil
+            let s = PoissonMLFit.solve(nonNegative: nn, free: ff, y: y, offset: design.offset, settings: ir, start: start, near: near ?? design.start,
+                                       penalty: design.penaltyRows(poisson: true))
             x = s.nonNegative; b = s.free; iterations = s.iterations; converged = s.converged
             exit = s.exit.rawValue
             irls = ir; history = s.devianceHistory
@@ -220,6 +227,7 @@ package nonisolated enum EDSFit {
         let pearson = (0..<n).reduce(0.0) { $0 + residual[$1] * residual[$1] / max(mu[$1], EDSFitResult.standardizedFloor) }
         let floor = irls?.muFloor ?? 1e-6
         let dev = PoissonMLFit.deviance(y: y, mu: mu, floor: floor)
+        // Every column counts, also those of the smooth background (34 from 0.2 to 20 keV, of which its penalty leaves some 16 free): of thousands of channels, under 1 %.
         let dof = n - design.parameterCount
         let dofD = dof > 0 ? Double(dof) : Double.nan
 
@@ -249,8 +257,16 @@ package nonisolated enum EDSFit {
             let supportedCols = nn.cols > 0 ? (0..<nn.cols).filter { $0 >= design.areaColumns.count || design.areaColumns[$0].supported } : []
             let k = supportedCols.count + ff.cols
             if k > 0, n >= k {
-                var cols: [[Double]] = supportedCols.map { Array(nn.column($0)) }
-                for j in 0..<ff.cols { cols.append(Array(ff.column(j))) }
+                // A penalised background: its rows stand below the channels, as data of value 0 and weight 1. Least squares then has the counting
+                // error of the penalised estimate (the sums below run over the channels alone); maximum likelihood has the inverse of the information
+                // of counts and penalty together, which also holds what the smoothness leaves open.
+                var isML = false
+                if case .poissonML = settings.method { isML = true }
+                let below = design.penaltyRows(poisson: isML)
+                let nnAll = below.map { nn.stacked(on: $0) } ?? nn
+                let zeros = [Double](repeating: 0, count: below?.rows ?? 0)
+                var cols: [[Double]] = supportedCols.map { Array(nnAll.column($0)) }
+                for j in 0..<ff.cols { cols.append(Array(ff.column(j)) + zeros) }
                 // Unit-norm columns for conditioning.
                 let norms = cols.map { c in max(c.reduce(0) { $0 + $1 * $1 }.squareRoot(), 1e-300) }
                 let scaledCols = cols.enumerated().map { (j, c) in c.map { $0 / norms[j] } }
@@ -271,7 +287,7 @@ package nonisolated enum EDSFit {
                                 for bb in 0..<m { out[bb * m + a] += ka * kmat.data[i * m + bb] } }
                         }
                     case .poissonML(let ir):
-                        sub = sub.scalingRows(mu.map { 1 / max($0, ir.muFloor).squareRoot() })
+                        sub = sub.scalingRows(mu.map { 1 / max($0, ir.muFloor).squareRoot() } + zeros.map { _ in 1 })
                         guard let gi = FitLinearAlgebra.pseudoInverse(sub)?.gramInverse else { return nil }
                         out = gi.data
                     }
@@ -343,6 +359,7 @@ package nonisolated enum EDSFit {
             bgLabel = form.label
             warnings.append(ContinuumForm.weakLineBiasNote)
         case .polynomial(let o): bgLabel = "background: polynomial order \(o) over the fitted range, signed coefficients (eXSpy parity)"
+        case .flexible(let form): bgLabel = form.label
         case .none: bgLabel = "background: none"
         }
         return EDSFitResult(
@@ -356,6 +373,6 @@ package nonisolated enum EDSFit {
             deviance: dev, reducedDeviance: dev / dofD,
             methodLabel: label, referenceShapesLabel: settings.referenceShapes.label, escapeLabel: escLabel, lineShapeLabel: LineTail.label(settings.lineTail),
             backgroundLabel: bgLabel, exit: exit, warnings: warnings, droppedLines: model.droppedLines, escapeRatios: escRatios,
-            iterations: iterations, converged: converged, irls: irls, devianceHistory: history)
+            iterations: iterations, converged: converged, irls: irls, devianceHistory: history, nonNegativeSolution: x)
     }
 }

@@ -48,7 +48,7 @@ extension ElementProposer {
     }
 
     /// Propose on the file's axis; when `refinementAnchors` holds and `metadata` is given, fit the listed elements and the anchors once with
-    /// `PooledQuantifier` (the default method with the axis unlocked, so it refines offset, gain and detector width as Quantify does) and
+    /// `PooledQuantifier` (axis unlocked, so it refines offset, gain and detector width as Quantify does, on the proposer's own background) and
     /// propose again on the refined axis. At most `rounds` refinements (default 2: the second proposal often adds a K line the first could
     /// not see at the file's width, and the refinement on the larger anchor set is the one Quantify would make); a round stops when the
     /// anchors repeat, the quantifier fails, or it keeps the file's axis. Every refinement starts from the file's axis.
@@ -71,8 +71,9 @@ extension ElementProposer {
             guard let metadata, let anchors = Self.refinementAnchors(result), anchors != anchorsUsed else { break }
             var m = QuantificationMethod()
             // The proposer fits with `FitSettings.standard` (the empirical continuum), so its axis is refined with the same
-            // background, not the quantification's default (eXSpy's polynomial since #156): the proposal does not move here.
+            // background, not the quantification's default: the proposal does not move here.
             m.background = .empiricalWithAlEdge
+            m.estimator = .leastSquares
             m.elements = (listed + anchors.filter { !listed.contains($0) }).map { QuantificationMethod.ElementState(symbol: $0, role: .quantify, isManual: false) }
             m.beamEnergyKeV = beamEnergy
             let input = PooledQuantificationInput(counts: spectrum, axis: fileAxis, method: m, metadata: metadata, regionName: regionName, pixelCount: 1,

@@ -2,17 +2,18 @@
 
 It builds on FormatoKit `"0.12.0"..<"1.0.0"` and ImagoKit `"0.6.1"..<"1.0.0"`, against HyperSpy 2.4.0 and
 exSpy 0.3.2 / 7185a4d1. macOS 15 and later. All three libraries build for the iPadOS 18 Simulator
-(SpectroKit#157) with FormatoKit's HDF5 readers for iOS (FormatoKit#196), which no release has yet; the tests have run on the Mac only.
+(SpectroKit#157) with FormatoKit's HDF5 readers for iOS (FormatoKit#196), which no release has yet; the EDS tests
+have run in that Simulator too (debug, 29 December 2026), the other tests in part.
 
 Live:
 - **EDX**: the line table, element identification (the published identification loop, `ElementProposer`, which refines the energy
   axis on its own K picks, from 0.6 keV up so C and O K-alpha do not tilt it; the opt-in downward confirmation rule and the uncorroborated tier; carbon below 0.45 keV and a sum-peak
   question that another line answers are shown as possible, never added), net counts, the EDS fit with
-  escape peaks and, by default where the data support them, sum peaks; eXSpy's sixth-order polynomial as the default background over 0.2-20 keV
-  (since SpectroKit#156; the empirical continuum split at the Al K edge is a choice), the continuum step at absorption edges broadened by the
+  escape peaks and, by default where the data support them, sum peaks; a smooth curve on Kramers' law as the default background, fitted by maximum likelihood over 0.2-20 keV
+  (since SpectroKit#60; eXSpy's sixth-order polynomial and the empirical continuum split at the Al K edge are choices), the continuum step at absorption edges broadened by the
   detector by default, an optional Si dead-layer term, the opt-in NIST EPQ line weights; Cliff-Lorimer, zeta and cross-section
   quantification with the absorption iteration, per pixel over a spectrum image, k-factor import, sigma on wt% and at% (with
-  take-off angle, thickness and dose terms; larger where the fit is bad), a typed density for oxides and per-pixel sigma maps, the per-region result; exSpy's window path for one SEM spectrum
+  take-off angle, thickness and dose terms; larger where the fit is bad), a typed density for oxides (the result says which density it took) and per-pixel sigma maps, the per-region result; exSpy's window path for one SEM spectrum
   (`EDSWindowPath`: the lines `add_lines()` picks at a beam energy, integration and background windows, line intensities, the
   acquisition conditions with exSpy's defaults and their take-off angle, Cliff-Lorimer with the single-line rule named), on the app's
   TM002 bundles.

@@ -177,7 +177,7 @@ struct ContinuumDeadLayerTests {
     private static func input(policy: QuantificationPolicy) -> PooledQuantificationInput {
         let p = deadLayerPool
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.elements = elements.map { QuantificationMethod.ElementState(symbol: $0, role: ["Cu", "O"].contains($0) ? .fitOnly : .quantify, isManual: false) }
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = true
@@ -205,7 +205,7 @@ struct ContinuumDeadLayerTests {
         let tight = try PooledQuantifier.run(Self.input(policy: QuantificationPolicy(fit: FitPolicy(continuumDeadLayer: .fitted(maximumMicrons: 0.1)))), tables: nil)
         #expect(tight.warnings.contains { $0.contains("upper bound") })
         var poly = Self.input(policy: QuantificationPolicy(fit: FitPolicy(continuumDeadLayer: .given(microns: 0.3))))
-        poly.method.background = .wholeRangePolynomial6
+        poly.method.background = .wholeRangePolynomial6; poly.method.estimator = .leastSquares
         let polyRun = try PooledQuantifier.run(poly, tables: nil)
         #expect(polyRun.continuumDeadLayerMicrons == nil)
         #expect(polyRun.warnings.contains { $0.contains("not used with the polynomial background") })

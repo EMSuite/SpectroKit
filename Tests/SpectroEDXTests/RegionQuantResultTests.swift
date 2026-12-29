@@ -33,7 +33,7 @@ struct RegionQuantResultTests {
 
     private static func quantification(region: String = "Matrix, left") throws -> PooledQuantification {
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.elements = ["Al", "Mg", "Si"].map { QuantificationMethod.ElementState(symbol: $0, role: .quantify, isManual: false) }
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = true
@@ -78,7 +78,7 @@ struct RegionQuantResultTests {
 
     @Test func aRefusedAtomicPercentLeavesTheNetCountsAndSaysWhy() throws {
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.elements = [.init(symbol: "Al", role: .quantify, isManual: false)]   // one element: no ratio
         m.beamEnergyKeV = 200
         m.lockEnergyAxis = true

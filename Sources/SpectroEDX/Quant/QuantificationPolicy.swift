@@ -64,7 +64,7 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     public var fitFromKeV: Double
     /// The default upper end of the fitted range is `min(axis end, beam energy, this)`, keV. Default 20, the width the continuum's
     /// orders were measured on: fitting the same form to the end of an 80 keV axis biased a weak line by -8 % on a synthetic spectrum.
-    /// A longer range is `QuantificationMethod.fitToKeV`. It applies to either background (the polynomial too since SpectroKit#156:
+    /// A longer range is `QuantificationMethod.fitToKeV`. It applies to every background (the polynomial too since SpectroKit#156:
     /// over a whole 80 keV axis it read a planted weak Ti line as 0 on the realistic-L synthetic).
     public var defaultUpperLimitKeV: Double
     /// Polynomial order of each continuum segment, one more entry than `continuumEdges`. Default (9, 5), measured on one synthetic
@@ -72,7 +72,7 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     public var continuumOrders: [Int]
     /// Energies, ascending, keV, where the empirical continuum may step (absorption edges). Default the Al K edge, 1.5596 keV. Read
     /// only by the empirical continuum (`QuantificationMethod.Background.empiricalWithAlEdge`, and the proposer's `FitSettings.standard`);
-    /// the quantification's default background, eXSpy's polynomial, has no edge.
+    /// the quantification's default background, the smooth curve, has no edge.
     public var continuumEdges: [Double]
     /// Bernstein basis with non-negative coefficients (the continuum cannot go negative). False: free-sign monomials.
     public var continuumNonNegative: Bool
@@ -137,7 +137,7 @@ public nonisolated struct FitPolicy: Sendable, Equatable, Codable {
     }
 
     /// The fit before sum peaks were the default (one Gaussian per line, no sum peaks): exSpy's line model. The background is the
-    /// method's (`QuantificationMethod.background`, eXSpy's polynomial by default); the continuum fields here apply when the method
+    /// method's (`QuantificationMethod.background`; eXSpy's is `.wholeRangePolynomial6` with `.leastSquares`); the continuum fields here apply when the method
     /// chooses the empirical continuum.
     public static let exspyEquivalent = FitPolicy(sumPeaks: .off)
 

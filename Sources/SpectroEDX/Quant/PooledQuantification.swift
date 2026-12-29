@@ -115,6 +115,23 @@ public nonisolated struct PooledQuantification: Sendable {
         case refused(String)
     }
 
+    /// The density the absorption correction took, and where it came from.
+    public struct AbsorptionDensity: Sendable, Equatable {
+        public enum Source: String, Sendable {
+            /// Typed for the specimen (`QuantificationMethod.densityGPerCm3`).
+            case typed
+            /// exSpy's rule: the weight mean of the pure elements' densities at the final composition.
+            case meanOfElements
+        }
+        public var gPerCm3: Double
+        public var source: Source
+        /// The elements that enter the mean with the density of their gas and hold more than `PooledQuantifier.gasShareWarningPercent` of the weight:
+        /// why the mean is wrong for this specimen. Empty for a typed density and where the mean can stand.
+        public var gases: [String] = []
+        /// Whether the result asks for the specimen's density (its warning says so too).
+        public var isDoubtful: Bool { !gases.isEmpty }
+    }
+
     public struct Row: Sendable, Equatable {
         public var element: String
         public var groupID: String
@@ -164,6 +181,9 @@ public nonisolated struct PooledQuantification: Sendable {
     /// nil when at% was computed; the reason otherwise.
     public var abundanceRefusal: String?
     public var absorption: AbsorptionStatus
+    /// The density in the absorption correction; nil where none was applied, or where it needs a composition (the elements' mean) and none came out.
+    /// A typed density is given also without a composition.
+    public var absorptionDensity: AbsorptionDensity? = nil
     public var warnings: [String]
     /// "chi2_red 1.04 (Pearson)" or "reduced deviance 1.02".
     package var qualityLabel: String
@@ -263,6 +283,10 @@ public nonisolated enum PooledQuantifier {
                 s = FitSettings(elements: active, resolutionMnKaEV: input.resolutionMnKaEV, beamEnergy: beam,
                                 fitFrom: policy.fit.fitFromKeV, fitTo: range(axis).toKeV, background: .polynomial(order: order),
                                 escapePeaks: policy.fit.escapePeaks)
+            case .flexible:
+                s = FitSettings(elements: active, resolutionMnKaEV: input.resolutionMnKaEV, beamEnergy: beam,
+                                fitFrom: policy.fit.fitFromKeV, fitTo: range(axis).toKeV,
+                                background: .flexible(FlexibleContinuum(beamEnergy: beam)), escapePeaks: policy.fit.escapePeaks)
             }
             s.method = method.estimator == .leastSquares ? .leastSquares : .poissonML(policy.fit.irls)
             s.fitTo = range(axis).toKeV
@@ -306,7 +330,8 @@ public nonisolated enum PooledQuantifier {
         // model is known only then), and its place in `warnings`.
         var deadLayerNote: (text: String, at: Int)?
         if policy.fit.continuumDeadLayer != nil, deadLayerTable == nil {
-            warnings.append("the Si dead-layer term applies to the continuum background only; not used with the polynomial background")
+            let used = method.background == .flexible ? "smooth" : "polynomial"
+            warnings.append("the Si dead-layer term applies to the continuum background only; not used with the \(used) background")
         }
         if let d = policy.fit.continuumDeadLayer, let table = deadLayerTable {
             if let t = d.microns { deadLayerMicrons = t }
@@ -517,13 +542,11 @@ public nonisolated enum PooledQuantifier {
             abundanceRefusal = (error as? LocalizedError)?.errorDescription ?? "\(error)"
         }
 
-        if let w = gasDensityWarning(absorptionPlan, rows: rows) { warnings.append(w) }
+        let density = absorptionDensity(absorptionPlan, rows: rows)
+        if let density, density.isDoubtful { warnings.append(densityWarning(density)) }
 
         var absorption = absorptionPlan.status
-        if case .applied(let s) = absorption {
-            let density = densityText(absorptionPlan, rows: rows)
-            if !density.isEmpty { absorption = .applied(s + ", " + density) }
-        }
+        if case .applied(let s) = absorption, let density { absorption = .applied(s + ", " + densityText(density)) }
         let quality = isML ? fit.reducedDeviance : fit.pearsonReducedChiSquared
         let qualityLabel = isML ? "reduced deviance" : "\u{03C7}\u{00B2}\u{1D63} (Pearson)"
 
@@ -544,7 +567,9 @@ public nonisolated enum PooledQuantifier {
         let enlarged = misfitLine(rows, label: qualityLabel)
         footer.append(sigmaFitLine(label: qualityLabel, value: quality, listed: enlarged != nil, rightFit: rightFit))   // the fit's own misfit, stated beside the scope (no bar, no colour)
         if let enlarged { footer.append(enlarged) }
-        warnings += misfitWarnings(rows) + weakNeighbourWarnings(rows: rows, fit: fit, policy: policy.fit)
+        warnings += misfitWarnings(rows, label: qualityLabel, quality: quality)
+            + weakNeighbourWarnings(rows: rows, fit: fit, policy: policy.fit, axis: axis, background: plotBackground,
+                                    isSmooth: method.background == .flexible && method.estimator == .poissonMaximumLikelihood)
         if let k = kSet {
             footer.append("k: \(k.source) (\(k.date)); \(sigmaKDescription(k))")
             if let r = referenceName { footer.append("k-free ratio: net / net(\(r))") }
@@ -565,6 +590,7 @@ public nonisolated enum PooledQuantifier {
             plotModel: plotModel, plotBackground: plotBackground, kSet: kSet, abundanceRefusal: abundanceRefusal,
             absorption: absorption, warnings: warnings, qualityLabel: qualityLabel, quality: quality, footerLines: footer,
             fitSettings: fitSettings, fitRange: fitRange)
+        result.absorptionDensity = density
         result.sumEscapeCounts = sumEscapeCounts
         result.appliedSumEscape = applied
         result.continuumDeadLayerMicrons = deadLayerMicrons
@@ -661,7 +687,7 @@ public nonisolated enum PooledQuantifier {
     package static func misfitLine(_ rows: [PooledQuantification.Row], label: String) -> String? {
         let grown = rows.filter { $0.failure == nil && $0.misfitFactor >= 1.05 }
         guard !grown.isEmpty else { return nil }
-        let factors = grown.map { "\($0.element) \u{00D7}\(String(format: $0.misfitFactor >= 10 ? "%.0f" : "%.1f", $0.misfitFactor))" }.joined(separator: ", ")
+        let factors = grown.map { "\($0.element) \u{00D7}\(misfitFactorText($0.misfitFactor))" }.joined(separator: ", ")
         return "\u{03C3} enlarged where the fit is bad: \(factors) "
             + "(\(label.hasSuffix(" (Pearson)") ? "\u{221A}\u{03C7}\u{00B2}\u{1D63} of the whole fit, as HyperSpy does" : "the root of (the whole fit's reduced deviance / a right fit's)"), "
             + "or \u{221A}\u{03C7}\u{00B2}\u{1D63} of the channels around the line where that is larger)"
@@ -670,17 +696,32 @@ public nonisolated enum PooledQuantifier {
     /// From a factor of 1.2 on the result says that the enlarged sigma may not be enough: HyperSpy's rule takes the misfit as random from channel to
     /// channel, and a line the model lacks is not. On the simulated AlMgSi pools 1000 unlisted counts at 1.10 keV move Si by 5 of its enlarged sigmas at a
     /// factor of 1.4.
-    package static func misfitWarnings(_ rows: [PooledQuantification.Row]) -> [String] {
-        let bad = rows.filter { $0.failure == nil && $0.misfitFactor >= 1.2 }.map(\.element)
+    package static func misfitWarnings(_ rows: [PooledQuantification.Row], label: String, quality: Double) -> [String] {
+        let bad = rows.filter { $0.failure == nil && $0.misfitFactor >= 1.2 }
         guard !bad.isEmpty else { return [] }
-        return ["the fit misses the spectrum by more than its noise, which concerns \(bad.joined(separator: ", ")): the \u{03C3} was enlarged for it, but the values "
-            + "can be off by more. Look for a missing element, or try the other background"]
+        let errors = bad.map { "\($0.element) \(misfitFactorText($0.misfitFactor)) times" }.joined(separator: ", ")
+        // Around the line itself, where the whole fit does not show it: a good number for the whole beside a large error would puzzle.
+        let isLocal = bad.allSatisfy { $0.misfitFactor > 1.001 * max(quality, 1).squareRoot() }
+        let place = isLocal ? " around \(bad.count == 1 ? "this line" : "these lines")" : ""
+        let whole = isLocal ? ", which the whole fit's \(qualityText(label: label, value: quality)) does not show" : ""
+        return ["the \u{03C3} is larger than counting alone gives (\(errors)) because the fit misses the spectrum\(place) by more than its noise\(whole). "
+            + "The value can be off by more: look for a missing element"]
     }
 
-    /// A weak quantified line on the low-energy side of a line at least 50 times stronger and within 4 FWHM of it: the polynomial background and the strong
-    /// line's tail decide its area, not the counts. On the simulated AlMgSi pools (Mg 0.6 at%, Al K-alpha 300 times stronger; noise-free) Mg K-alpha reads
-    /// +72 to +77 % with the polynomial background and -16 to -43 % with the continuum split at the Al K edge (SpectroKit#60).
-    package static func weakNeighbourWarnings(rows: [PooledQuantification.Row], fit: EDSFitResult, policy: FitPolicy) -> [String] {
+    private static func misfitFactorText(_ x: Double) -> String { String(format: x >= 10 ? "%.0f" : "%.1f", x) }
+
+    /// How well the smooth background is known under a weak line beside a strong one, as a share of itself: on 18 measured films it differed from a line
+    /// drawn through the channels either side of Mg K-alpha by 5.6 % (rms), exSpy's polynomial by 48 % (docs/parity.md, "The background under the lines").
+    package static let smoothBackgroundError = 0.06
+
+    /// A weak quantified line on the low-energy side of a line at least 50 times stronger and within 4 FWHM of it: the background and the strong line's tail
+    /// decide its area, not the counts. On the simulated AlMgSi pools (Mg 0.6 at%, Al K-alpha 300 times stronger; noise-free, axis locked) Mg K-alpha reads +70 to +77 %
+    /// with the polynomial background and -13 to -43 % with the continuum split at the Al K edge (SpectroKit#60): these always warn. The smooth background
+    /// fitted by maximum likelihood reads -6 to +2 % there (-14 % on the pool that holds Ga, when Ga is
+    /// not listed), and warns only where its own error (`smoothBackgroundError`) is more than the line's sigma: with many counts.
+    /// Fitted by least squares it reads 26 to 37 % too low, so `isSmooth` is false then and the warning always shows.
+    package static func weakNeighbourWarnings(rows: [PooledQuantification.Row], fit: EDSFitResult, policy: FitPolicy, axis: EnergyAxis, background: [Double],
+                                              isSmooth: Bool) -> [String] {
         let noted = fit.warnings.contains(ContinuumForm.weakLineBiasNote)         // the continuum fits have their own note for Mg and Si beside Al
             && weakLineBiasApplies(groupIDs: fit.groupIDs, values: fit.values, quantified: rows.filter { $0.failure == nil }.map(\.element))
         return rows.compactMap { row in
@@ -693,8 +734,20 @@ public nonisolated enum PooledQuantifier {
             guard let s = strong else { return nil }
             let name = fit.groupIDs[s].split(separator: "_").first.map(String.init) ?? fit.groupIDs[s]
             if noted, name == "Al" { return nil }
-            return "\(row.element) lies on the low-energy side of \(name), whose line is \(row.net > 0 ? String(format: "%.0f", fit.values[s] / row.net) + " times" : "much") stronger: the background "
-                + "model\(policy.lineTail == nil ? " and the tail of the \(name) line" : "") can move \(row.element) by more than its \u{03C3}. Compare both backgrounds before you rely on it"
+            let place = "\(row.element) lies on the low-energy side of \(name), whose line is "
+                + "\(row.net > 0 ? String(format: "%.0f", fit.values[s] / row.net) + " times" : "much") stronger: "
+            if isSmooth {
+                // A background off by a share d of its height b in every channel moves a fitted Gaussian's area by d b 2 sqrt(pi) sigma.
+                let channel = Int(((weak - axis.offset) / axis.scale).rounded())
+                guard background.indices.contains(channel), let fwhm = XRayLines.fwhm(resolutionMnKaEV: 130, atEnergy: weak) else { return nil }
+                let error = smoothBackgroundError * background[channel] * 2 * Double.pi.squareRoot() * fwhm / 2.3548 / axis.scale
+                guard error > row.sigma else { return nil }
+                return place + String(format: "the background under it is known to about %.0f %%, which is %.0f counts here, more than the \u{03C3}",
+                                      100 * smoothBackgroundError, error)
+            }
+            return place + "the background "
+                + "model\(policy.lineTail == nil ? " and the tail of the \(name) line" : "") can move \(row.element) by more than its \u{03C3}"
+                + (row.element == "Mg" && name == "Al" ? ". The default fit comes closer for Mg beside Al" : "")
         }
     }
 
@@ -764,11 +817,21 @@ public nonisolated enum PooledQuantifier {
         var density: Double?
     }
 
-    /// The density the correction used, for the footer: the typed one, or the elements' mean at the final composition (exSpy's rule).
-    private static func densityText(_ plan: AbsorptionPlan, rows: [PooledQuantification.Row]) -> String {
-        if let rho = plan.density { return String(format: "density %.4g g/cm\u{00B3} (typed)", rho) }
-        guard let t = plan.thickness?.nanometres, let mean = elementMeanDensity(rows, thicknessNm: t) else { return "" }
-        return String(format: "density %.3g g/cm\u{00B3} (weight mean of the elements, exSpy's rule)", mean)
+    /// The density the correction used: the typed one, or the elements' mean at the final composition (exSpy's rule); nil when nothing was corrected.
+    private static func absorptionDensity(_ plan: AbsorptionPlan, rows: [PooledQuantification.Row]) -> PooledQuantification.AbsorptionDensity? {
+        guard plan.geometry != nil else { return nil }
+        if let rho = plan.density { return .init(gPerCm3: rho, source: .typed) }
+        guard let t = plan.thickness?.nanometres, let mean = elementMeanDensity(rows, thicknessNm: t) else { return nil }
+        let gases = CliffLorimer.gases(rows.map(\.element))
+        let share = rows.filter { gases.contains($0.element) }.reduce(0) { $0 + ($1.weightPercent ?? 0) }
+        return .init(gPerCm3: mean, source: .meanOfElements, gases: share > gasShareWarningPercent ? gases : [])
+    }
+
+    private static func densityText(_ density: PooledQuantification.AbsorptionDensity) -> String {
+        switch density.source {
+        case .typed: String(format: "density %.4g g/cm\u{00B3} (typed)", density.gPerCm3)
+        case .meanOfElements: String(format: "density %.3g g/cm\u{00B3} (weight mean of the elements, exSpy's rule)", density.gPerCm3)
+        }
     }
 
     private static func elementMeanDensity(_ rows: [PooledQuantification.Row], thicknessNm t: Double) -> Double? {
@@ -777,20 +840,16 @@ public nonisolated enum PooledQuantifier {
         return mt / t * 1e6
     }
 
-    /// The share of gas-forming elements (O, N, F, Cl and the noble gases) above which the footer's density gets a warning, wt%. exSpy's mean loses
-    /// at least about this share of the density, so below it the thickness is the larger error. A stated choice, not a measurement.
+    /// The share of gas-forming elements (O, N, F, Cl and the noble gases) above which the elements' mean is doubted, wt%. A stated choice, not a
+    /// measurement: the mean is off by at least about this share, so below it the thickness is the larger error.
     package static let gasShareWarningPercent = 5.0
 
-    /// Why exSpy's mean density can be wrong for this composition, or nil: O and the like enter it with the density of the gas. The compound's own can lie on
-    /// either side: MgO has 3.58 g/cm^3 where the mean is 1.05, CuO 6.3 where it is 7.1.
-    private static func gasDensityWarning(_ plan: AbsorptionPlan, rows: [PooledQuantification.Row]) -> String? {
-        guard plan.geometry != nil, plan.density == nil, let t = plan.thickness?.nanometres, let mean = elementMeanDensity(rows, thicknessNm: t) else { return nil }
-        let gases = CliffLorimer.gases(rows.map(\.element))
-        let share = rows.filter { gases.contains($0.element) }.reduce(0) { $0 + ($1.weightPercent ?? 0) }
-        guard share > gasShareWarningPercent else { return nil }
-        return String(format: "the absorption correction took a density of %.3g g/cm\u{00B3}, the elements' mean with %@ as a gas. A compound's own can be far higher "
-                        + "(MgO) or somewhat lower (CuO), so the correction can be too small or too large. Type the specimen's density",
-                      mean, gases.joined(separator: ", "))
+    /// The mean gives O the density of the gas and a metal that of the pure metal. The compound's own can lie on either side: MgO has 3.58 g/cm^3 where the
+    /// mean is 1.05, CuO 6.3 where it is 7.1, Fe3O4 5.17 for 5.7.
+    private static func densityWarning(_ density: PooledQuantification.AbsorptionDensity) -> String {
+        String(format: "the absorption correction took a density of %.3g g/cm\u{00B3}, the elements' mean with %@ as a gas. A compound's own can be far higher "
+            + "(MgO) or somewhat lower (CuO), so the correction can be too small or too large. Type the specimen's density",
+               density.gPerCm3, density.gases.joined(separator: ", "))
     }
 
     private static func absorptionPlan(_ method: QuantificationMethod, _ meta: SpectrumImageMetadata,

@@ -186,9 +186,10 @@ level0.quantification.plotBackground: n 4096 sum 40f6105fb3b01d41 90373.98136912
 level0.quantification.kSet = nil
 level0.quantification.abundanceRefusal = "The computed-k data files are not available in this build."
 level0.quantification.absorption = .off
+level0.quantification.absorptionDensity = nil
 level0.quantification.warnings: array 2
 level0.quantification.warnings[0] = "a weak line next to Al Kα reads low by ≈ 300 counts per pooled spectrum on synthetic data (cause: the Al Kα incomplete-charge tail, unmodelled until a tail is measured on an Al matrix, `TailEstimate`); unmeasured on real data. Weak-line bias measured on synthetic data: Δ = −270 ± 31 counts at 900 planted Mg Kα (generator A, no tail: continuum–line projection) and −272 ± 23 at 882 (generator S); −325 ± 38 at 3000 (A) and −226 ± 22 at 2899 (S)"
-level0.quantification.warnings[1] = "the fit misses the spectrum by more than its noise, which concerns Al, Mg, Si: the σ was enlarged for it, but the values can be off by more. Look for a missing element, or try the other background"
+level0.quantification.warnings[1] = "the σ is larger than counting alone gives (Al 4.1 times, Mg 4.1 times, Si 4.1 times) because the fit misses the spectrum by more than its noise. The value can be off by more: look for a missing element"
 level0.quantification.qualityLabel = "χ²ᵣ (Pearson)"
 level0.quantification.quality = 4030fa6d50f34c57 16.978230533026672
 level0.quantification.footerLines: array 9
@@ -228,6 +229,7 @@ level0.quantification.fitRange.toKeV = 4034205e4212f3de 20.126438264491178
 level0.quantification.fitRange.source = .defaultReach
 level0.quantification.fitRange.axisEndKeV = 4033ff3b645a1cac 19.997
 level0.quantification.fitRange.beamEnergyKeV = 4069000000000000 200
+level0.quantification.fitRange.beamReachKeV = 4069000000000000 200
 level0.quantification.fitRange.reachKeV = 4034205e4212f3de 20.126438264491178
 level0.quantification.fitRange.typedKeV = nil
 level0.quantification.rangeSensitivity = nil
@@ -236,7 +238,7 @@ level0.quantification.unlistedCheckPending = false
 level0.quantification.abundanceCaveat = nil
 level0.quantification.appliedSumEscape = nil
 level0.quantification.continuumDeadLayerMicrons = nil
-level0.csv-fnv = 4c6cf0e1967819c6
+level0.csv-fnv = 8c8fab107a9cdc24
 level0.rangeSensitivity = nil
 level4.quantification.method.version = 1
 level4.quantification.method.estimator = .leastSquares
@@ -425,9 +427,10 @@ level4.quantification.plotBackground: n 4096 sum 40f559b2ac49d956 87451.16706261
 level4.quantification.kSet = nil
 level4.quantification.abundanceRefusal = "The computed-k data files are not available in this build."
 level4.quantification.absorption = .off
+level4.quantification.absorptionDensity = nil
 level4.quantification.warnings: array 2
 level4.quantification.warnings[0] = "a weak line next to Al Kα reads low by ≈ 300 counts per pooled spectrum on synthetic data (cause: the Al Kα incomplete-charge tail, unmodelled until a tail is measured on an Al matrix, `TailEstimate`); unmeasured on real data. Weak-line bias measured on synthetic data: Δ = −270 ± 31 counts at 900 planted Mg Kα (generator A, no tail: continuum–line projection) and −272 ± 23 at 882 (generator S); −325 ± 38 at 3000 (A) and −226 ± 22 at 2899 (S)"
-level4.quantification.warnings[1] = "the fit misses the spectrum by more than its noise, which concerns Al, Mg, Si: the σ was enlarged for it, but the values can be off by more. Look for a missing element, or try the other background"
+level4.quantification.warnings[1] = "the σ is larger than counting alone gives (Al 3.1 times, Mg 3.1 times, Si 3.1 times) because the fit misses the spectrum by more than its noise. The value can be off by more: look for a missing element"
 level4.quantification.qualityLabel = "χ²ᵣ (Pearson)"
 level4.quantification.quality = 4022ab7df42f4938 9.334945326587885
 level4.quantification.footerLines: array 9
@@ -467,6 +470,7 @@ level4.quantification.fitRange.toKeV = 403402c45fa39ce6 20.010808923191597
 level4.quantification.fitRange.source = .defaultReach
 level4.quantification.fitRange.axisEndKeV = 4033ff3b645a1cac 19.997
 level4.quantification.fitRange.beamEnergyKeV = 4069000000000000 200
+level4.quantification.fitRange.beamReachKeV = 4069000000000000 200
 level4.quantification.fitRange.reachKeV = 403402c45fa39ce6 20.010808923191597
 level4.quantification.fitRange.typedKeV = nil
 level4.quantification.rangeSensitivity = nil
@@ -475,5 +479,5 @@ level4.quantification.unlistedCheckPending = false
 level4.quantification.abundanceCaveat = nil
 level4.quantification.appliedSumEscape = nil
 level4.quantification.continuumDeadLayerMicrons = nil
-level4.csv-fnv = 5bdfe0a4bad7573d
+level4.csv-fnv = fc87377a46698198
 level4.rangeSensitivity = nil

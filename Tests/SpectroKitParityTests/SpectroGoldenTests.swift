@@ -29,6 +29,10 @@
 //  their terms, `misfitFactor`, `densityGPerCm3 = nil`, the texts about them and the CSV hashes. No net, ratio or percentage moved. Carried over
 //  line by line, not recorded on a Mac: the old and the new code ran on Linux, and each changed number is the old Mac value times new / old there.
 //
+//  29 Dec 2026 (the smooth background as default, SpectroKit#60): the scenarios name the old background and least squares, and not one number moved.
+//  New lines `absorptionDensity = nil` and `fitRange.beamReachKeV`; new words of the warning about a bad fit, and with it the CSV hashes. Carried over from Linux
+//  the same way.
+//
 
 import Testing
 import Foundation
@@ -124,6 +128,7 @@ enum GoldenDump {
             for (i, c) in m.children.enumerated() {
                 let label = c.label ?? ".\(i)"
                 if label == "filePath" { out.append("\(path).\(label) = <omitted: machine path>"); continue }
+                if label == "nonNegativeSolution" { continue }   // the solver's own numbers; the nets and the background say the same
                 dump("\(path).\(label)", c.value, into: &out, depth: depth + 1)
             }
         case .enum:
@@ -162,7 +167,7 @@ enum GoldenQ {
 
     static func method(elements: [(String, QuantificationMethod.ElementRole)] = [("Al", .quantify), ("Mg", .quantify), ("Si", .quantify), ("Cu", .quantify), ("O", .fitOnly), ("Ga", .fitOnly)]) -> QuantificationMethod {
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.version = 1                         // the recorded method's version (the baseline dumps it; 2 since #156)
         m.elements = elements.map { QuantificationMethod.ElementState(symbol: $0.0, role: $0.1, isManual: false) }
         m.beamEnergyKeV = 200          // the GMS EDS object does not state it
@@ -221,7 +226,7 @@ enum SpectroGolden {
 
     static func method(_ quantify: [String], fitOnly: [String] = [], beam: Double = 200, lock: Bool = false) -> QuantificationMethod {
         var m = QuantificationMethod()
-        m.background = .empiricalWithAlEdge   // the Al-matrix continuum this was measured with (no longer the default, #156)
+        m.background = .empiricalWithAlEdge; m.estimator = .leastSquares   // the Al-matrix continuum this was measured with (no longer the default)
         m.version = 1                         // the recorded method's version (the baseline dumps it; 2 since #156)
         m.elements = quantify.map { .init(symbol: $0, role: .quantify, isManual: false) } + fitOnly.map { .init(symbol: $0, role: .fitOnly, isManual: false) }
         m.beamEnergyKeV = beam

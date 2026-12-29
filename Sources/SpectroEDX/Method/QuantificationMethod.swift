@@ -8,13 +8,12 @@
 //  `hash` is the SHA-256 of those bytes: two methods are the same method exactly when their hashes
 //  are equal. The replay step "quantification" (`QuantificationStep`) records the JSON and the hash.
 //
-//  The defaults: least squares,
-//  unweighted; eXSpy's polynomial background (order 6, no absorption edge, as `EDSModel` builds it) over the default range,
-//  0.2 to 20 keV (since #156, before which the empirical continuum with the Al K-edge step was the default for every specimen);
-//  computed k; four-detector absorption on; no thickness assumed.
+//  The defaults since SpectroKit#60: Poisson maximum likelihood; a smooth background on Kramers' law (`FlexibleContinuum`) over 0.2 to
+//  20 keV; computed k; four-detector absorption on; no thickness assumed. exSpy's own fit, a polynomial of order 6 and unweighted least
+//  squares, was the default from #156 to #60 and stays a choice, as does the empirical continuum with the Al K-edge step, the default before.
 //
-//  A stored method always carries its `background` key (it is not Optional), so a method recorded under the old default decodes
-//  to `.empiricalWithAlEdge` and replays as it ran; a JSON without the key was never decodable and still is not.
+//  A stored method always carries its `background` and `estimator` keys (they are not Optional), so a method recorded under an old default
+//  decodes to it and replays as it ran; a JSON without a key was never decodable and still is not.
 //
 
 import Foundation
@@ -28,14 +27,20 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     /// method with the polynomial and no typed range fits the whole axis, as it did when it was recorded (`FitRangeChoice`).
     package static let currentVersion = 2
 
-    /// Item 1: least squares, unweighted, is the named default; Poisson maximum likelihood is Expert.
+    /// Item 1: how the areas are found. The default since SpectroKit#60 is Poisson maximum likelihood, the estimator for counts: every channel
+    /// weighs by its own counting noise. Unweighted least squares, exSpy's `fit()` and the default before, weighs a channel of 100 000
+    /// counts under a strong line as much as one of 100 beside it, so small errors in the shape of the strong lines move the background and the
+    /// weak lines on it.
     public enum Estimator: String, CaseIterable, Codable, Sendable {
         case leastSquares
         case poissonMaximumLikelihood
     }
 
-    /// Item 2: the background under the lines. The default is eXSpy's: a polynomial (order 6 unless `polynomialOrder` says
-    /// otherwise) with no absorption edge, the parity path (SpectroKit#156: a default must not be tuned on one material). It is
+    /// Item 2: the background under the lines. The default since SpectroKit#60 is `.flexible`: a smooth curve on Kramers' law with one degree of
+    /// freedom in four line widths or a quarter of the energy, which knows nothing of the specimen (`FlexibleContinuum`).
+    /// `.wholeRangePolynomial6` is eXSpy's, the default from #156 to #60: a polynomial (order 6 unless `polynomialOrder` says
+    /// otherwise) with no absorption edge, the parity path. It cannot follow the bend of the continuum near 1 keV and reads a little Mg beside
+    /// much Al 70 to 82 % too high on simulated alloys (docs/parity.md). It is
     /// fitted over the default range, 0.2 to 20 keV, not eXSpy's whole axis (type `fitToKeV` for that); the kit also fits Si-escape
     /// peaks, sum peaks where significant, and non-negative line areas by default, which eXSpy does not. The case keeps its stored
     /// name `wholeRangePolynomial6`. `.empiricalWithAlEdge` is a choice for a specimen with Al in it: a Kramers x Bernstein continuum split at
@@ -44,6 +49,7 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     public enum Background: String, CaseIterable, Codable, Sendable {
         case empiricalWithAlEdge
         case wholeRangePolynomial6
+        case flexible
     }
 
     /// Item 3 and the addendum: k is computed (Bote-Salvat sigma, Krause omega_K, EPQ's SDD
@@ -102,9 +108,10 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     }
 
     package var version: Int = QuantificationMethod.currentVersion
-    public var estimator: Estimator = .leastSquares
-    /// Default `.wholeRangePolynomial6`, eXSpy's polynomial background (SpectroKit#156; `.empiricalWithAlEdge` was the default before).
-    public var background: Background = .wholeRangePolynomial6
+    /// Default `.poissonMaximumLikelihood` (SpectroKit#60; `.leastSquares` before). A stored method names its own.
+    public var estimator: Estimator = .poissonMaximumLikelihood
+    /// Default `.flexible` (SpectroKit#60; `.wholeRangePolynomial6` before, and `.empiricalWithAlEdge` before #156). A stored method names its own.
+    public var background: Background = .flexible
     public var elements: [ElementState] = []
     public var kFactorSource: KFactorSource = .computed
     /// Where the k-factors came from, in words (a computed set's `sourceDescription`, a typed set's
@@ -131,7 +138,7 @@ public nonisolated struct QuantificationMethod: Codable, Equatable, Sendable {
     /// method recorded before they existed keeps its bytes and its hash.
     /// Beam energy typed by the user, keV, for a file that does not state it (GMS EDS objects); nil takes the file's.
     public var beamEnergyKeV: Double?
-    /// Expert: the order of the polynomial background (`.wholeRangePolynomial6`, the default); nil is 6, eXSpy's.
+    /// Expert: the order of the polynomial background (`.wholeRangePolynomial6`); nil is 6, eXSpy's.
     public var polynomialOrder: Int?
     /// Expert: keep the file's energy axis instead of refining offset, gain and width on the pooled spectrum;
     /// nil is "refine".

@@ -251,11 +251,13 @@ public nonisolated enum EDSSumEscapeFit {
 
         var iterations = 0, converged = false
         let maxIt = max(model.maxIterations, 1)
+        var near: [Double]?
         while iterations < maxIt {
             try SpectroCancellation.check(cancelled)
             iterations += 1
             let d = linearised(design, c: c, f: f, area: area)
-            let r = EDSFit.fit(design: d, model: lineModel, counts: counts, settings: fitSettings, computeCovariance: false)
+            let r = EDSFit.fit(design: d, model: lineModel, counts: counts, settings: fitSettings, computeCovariance: false, near: near)
+            near = r.nonNegativeSolution
             let aNew = r.values
             var mu = r.model
             let w: [Double]? = isML ? mu.map { 1 / max($0, 1e-6) } : nil
@@ -306,16 +308,18 @@ public nonisolated enum EDSSumEscapeFit {
 
         // Sigma of c and f: the term's shape with the fit's other columns projected out.
         func sigmaOf(_ q: [Double]) -> Double? {
-            let nn = dFinal.nonNegative, ff = dFinal.free
+            let below = dFinal.penaltyRows(poisson: false)
+            let zeros = [Double](repeating: 0, count: below?.rows ?? 0)
+            let nn = below.map { dFinal.nonNegative.stacked(on: $0) } ?? dFinal.nonNegative, ff = dFinal.free
             let keep = (0..<nn.cols).filter { $0 >= dFinal.areaColumns.count || dFinal.areaColumns[$0].supported }
             var cols: [[Double]] = keep.map { Array(nn.column($0)) }
-            for j in 0..<ff.cols { cols.append(Array(ff.column(j))) }
-            var qp = q
+            for j in 0..<ff.cols { cols.append(Array(ff.column(j)) + zeros) }
+            var qp = q + zeros
             if !cols.isEmpty {
                 // Without the projection the shape keeps what the other columns explain and its sigma comes out too small: none.
-                guard let sol = FitLinearAlgebra.leastSquares(ColumnMatrix(columns: cols), ColumnMatrix(columns: [q])) else { return nil }
+                guard let sol = FitLinearAlgebra.leastSquares(ColumnMatrix(columns: cols), ColumnMatrix(columns: [qp])) else { return nil }
                 let proj = ColumnMatrix(columns: cols).times(Array(sol.x.data))
-                for k in 0..<n { qp[k] -= proj[k] }
+                for k in qp.indices { qp[k] -= proj[k] }
             }
             guard qp.allSatisfy(\.isFinite) else { return nil }
             let nrm = qp.reduce(0) { $0 + $1 * $1 }

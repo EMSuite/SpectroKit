@@ -87,13 +87,13 @@ struct CountsGateTests {
             let entry = try #require(files[label] as? [String: Any], "\(label)")
             #expect(entry.s("status") == "ok", "\(label)")
             let path: String
-            do { path = try EDXFixtures.publicVelox(label: label) } catch is FixtureAbsent { skipped.append(label); continue }
+            do { path = try EDXFixtures.publicVelox(label: label) } catch let absent as FixtureAbsent { skipped.append(absent.reason); continue }
             let image = try open(path)
             try checkAgainstPins(image, entry: entry, label: label)
             checked += 1
         }
-        if !skipped.isEmpty { print("EDX C1: \(checked) public files checked, \(skipped.count) skipped (References absent): \(skipped)") }
-        if checked == 0 { print("EDX C1: no public Velox file available (References/rosettasciio absent): nothing checked") }
+        if !skipped.isEmpty { print("EDX C1: \(checked) public files checked, \(skipped.count) skipped: \(skipped)") }
+        if checked == 0 { print("EDX C1: no public Velox file available: nothing checked") }
     }
 
     /// The published constants on the 4-detector file, per stream and in all, from the decode itself.
