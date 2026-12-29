@@ -88,16 +88,57 @@ struct DarkLevelTests {
         #expect(noTotal.tOverLambda == nil); #expect(noTotal.unavailable == .totalIntensityNotPositive)
     }
 
-    /// A dark reference that took off too much leaves negative counts, and a level below 0 puts them back. t/λ stands; the recorded counts above
-    /// the threshold sum to less than nothing, which no counting does, so there is no error. Mutation: the root of a negative number.
-    @Test func aNegativeLevelHasNoErrorWhereNothingWasCounted() throws {
-        let px = try EELSThickness.logRatio(try step(plus: -20), threshold: .fixed(0), darkLevel: -20).pixels[0]
+    /// A level with a fraction, in the search for the threshold too: every number is, to the last bit, the one of the image that had the level taken
+    /// off before. Mutation: the search subtracts in single precision.
+    @Test(arguments: [ThresholdRule.estimated(), .estimated(windowLength: 0)], [12.34, 0.1, -3.25])
+    func aLevelWithAFractionIsTakenOffInDouble(rule: ThresholdRule, level: Double) throws {
+        let high = try raised(try EELSFixtures.image("planted-noisy"), by: level)
+        let before = try raised(high, by: -level)
+        let want = try EELSThickness.logRatio(before, threshold: rule).pixels, got = try EELSThickness.logRatio(high, threshold: rule, darkLevel: level).pixels
+        for (a, b) in zip(want, got) {
+            #expect(b.thresholdChannel == a.thresholdChannel); #expect(b.i0 == a.i0); #expect(b.iTotal == a.iTotal); #expect(b.tOverLambda == a.tOverLambda)
+        }
+    }
+
+    /// Where there is no specimen, nothing but the level lies above the threshold, and the noise puts I_t below I_0 in about half of the places. The
+    /// recorded counts are counts all the same, so every place has its error, and it is the scatter. Mutation: I_t >= I_0 asked for.
+    @Test func aPlaceWithoutSpecimenHasItsError() throws {
+        var draw = Xoshiro256StarStar(seed: 178)
+        let mean = [Double](repeating: 1100, count: 5) + [Double](repeating: 100, count: 35), draws = 20_000
+        var counts = [Double](); counts.reserveCapacity(draws * 40)
+        for _ in 0..<draws { for m in mean { counts.append(draw.poisson(m)) } }
+        let image = try LowLossSpectrumImage(nx: draws, ny: 1, channels: 40, counts: counts, energyOffsetEV: -5, energyScaleEV: 1)
+        let pixels = try EELSThickness.logRatio(image, threshold: .fixed(0), darkLevel: 100).pixels
+        #expect(pixels.count { $0.iTotal < $0.i0.orFail() } > draws / 3, "setup: the noise puts I_t below I_0")
+        #expect(pixels.allSatisfy { $0.sigmaCounting != nil && $0.sigmaUnavailable == nil })
+        let values = pixels.map { $0.tOverLambda.orFail() }, average = values.reduce(0, +) / Double(draws)
+        let scatter = (values.reduce(0) { $0 + ($1 - average) * ($1 - average) } / Double(draws - 1)).squareRoot()
+        let stated = pixels.map { $0.sigmaCounting.orFail() }.reduce(0, +) / Double(draws)
+        #expect(abs(scatter / stated - 1) < 0.03, "\(scatter) drawn, \(stated) stated")
+    }
+
+    /// A dark reference that took off too much leaves counts too low, and a level below 0 puts them back. What was counted is then at least what stands
+    /// after it, so the error is the one without a level, also where the stored counts are below 0. Mutation: the stored counts scatter (0.0014 here
+    /// at -9, no number at -20).
+    @Test(arguments: [-9.0, -20])
+    func aLevelBelowZeroHasTheErrorOfTheCountsPutBack(level: Double) throws {
+        let px = try EELSThickness.logRatio(try step(plus: level), threshold: .fixed(0), darkLevel: level).pixels[0]
         #expect(px.tOverLambda == log(5350.0 / 5000.0))
-        #expect(px.sigmaCounting == nil); #expect(px.sigmaUnavailable == .totalBelowZeroLoss)
+        #expect(px.sigmaCounting == (1 / 5000.0 - 1 / 5350.0).squareRoot()); #expect(px.sigmaUnavailable == nil)
+    }
+
+    /// Counts below 0 above the threshold are no counts, with a level or without: no error, and the reason. Mutation: the root of a negative number.
+    @Test func countsBelowZeroHaveNoError() throws {
+        let counts = [Double](repeating: 1000, count: 5) + [Double](repeating: -10, count: 35)
+        let image = try LowLossSpectrumImage(nx: 1, ny: 1, channels: 40, counts: counts, energyOffsetEV: -5, energyScaleEV: 1)
+        for level in [0.0, 1, -1] {
+            let px = try EELSThickness.logRatio(image, threshold: .fixed(0), darkLevel: level).pixels[0]
+            #expect(px.tOverLambda != nil); #expect(px.sigmaCounting == nil); #expect(px.sigmaUnavailable == .totalBelowZeroLoss, "level \(level)")
+        }
     }
 
     @Test func aLevelThatCannotComeOffIsRefused() throws {
-        for bad in [Double.nan, .infinity, -.infinity] {
+        for bad in [Double.nan, .infinity, -.infinity, -1e308] {
             #expect { _ = try EELSThickness.logRatio(try step(), threshold: .fixed(0), darkLevel: bad) } throws: {
                 if case EELSThicknessError.invalidDarkLevel(let why) = $0 { !why.isEmpty } else { false }
             }

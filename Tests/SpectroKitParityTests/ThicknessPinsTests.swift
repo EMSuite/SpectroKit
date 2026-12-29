@@ -175,6 +175,7 @@ struct ThicknessPinsTests {
             let map = try EELSThickness.logRatio(raised, threshold: .estimated(), darkLevel: 64)
             for p in map.pixels.indices {
                 #expect(map.pixels[p].thresholdChannel == route.thresholdChannel[p], "\(name) pixel \(p) estimated channel")
+                #expect((map.pixels[p].tOverLambda == nil) == (route.tOverLambda[p] == nil), "\(name) pixel \(p) estimated: a number where exSpy has one")
                 guard let want = route.tOverLambda[p], let got = map.pixels[p].tOverLambda else { continue }
                 #expect(abs(got - want) <= (1e-12), "\(name) pixel \(p) estimated")
             }

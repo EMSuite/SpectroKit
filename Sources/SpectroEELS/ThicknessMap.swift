@@ -35,8 +35,8 @@ public nonisolated enum SigmaUnavailable: String, Sendable, Equatable, CustomStr
     /// I_0 comes from a separate zero-loss spectrum, not a subset of I_t: Var(ln I_t - ln I_0) = 1/I_t + 1/I_0 for two
     /// independent Poisson counts, but only if both are electron counts on the same scale, which the stored counts do not say.
     case zeroLossFromSeparateSpectrum
-    /// I_t < I_0: the counts are not nested (the registration's formula needs I_0 to be a part of I_t). With a dark level also where the
-    /// recorded counts below or above the threshold sum to less than nothing.
+    /// I_t < I_0: the counts are not nested (the registration's formula needs I_0 to be a part of I_t). With a dark level above 0 only
+    /// where the recorded counts above the threshold sum to less than nothing.
     case totalBelowZeroLoss
 
     public var description: String {
@@ -58,8 +58,10 @@ public nonisolated struct ThicknessPixel: Sendable, Equatable {
     /// at I_0 = 20 (5) and 1.129 at I_0 = 10 (3): the formula is about 13 % low at I_0 near 10 counts and good above I_0 near 100.
     /// I_0 = I_t gives 0. It does NOT include the threshold's variability (with the estimated rule
     /// on noisy data the standard deviation of t/λ was 1.0 to 3.2 times larger), the λ model, or the angular correction's inputs.
-    /// With a `darkLevel` the recorded counts scatter, not the ones left after it: A (1/I_t - 1/I_0)² + B / I_t² under the root, A the recorded
-    /// counts below the threshold and B those above it. The error of the level itself is not in it.
+    /// With a `darkLevel` above 0 the recorded counts scatter, not the ones left after it: A (1/I_t - 1/I_0)² + B / I_t² under the root, A the
+    /// recorded counts below the threshold and B those above it. That takes the level as counted, as dark current is; a fixed offset of the
+    /// electronics does not scatter, and for one this is an upper value. A level below 0 puts back what a dark reference took too much; the formula
+    /// is then the one without a level, the least the error can be. The error of the level itself is not in it.
     public let sigmaCounting: Double?
     /// The zero-loss intensity: the sum of channels `[0, thresholdChannel)`, or the sum of the zero-loss spectrum. nil where no threshold.
     /// Without the `darkLevel`, as is `iTotal`.
