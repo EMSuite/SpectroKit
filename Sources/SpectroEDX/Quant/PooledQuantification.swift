@@ -586,6 +586,7 @@ public nonisolated enum PooledQuantifier {
             plotModel: plotModel, plotBackground: plotBackground, kSet: kSet, abundanceRefusal: abundanceRefusal,
             absorption: absorption, warnings: warnings, qualityLabel: qualityLabel, quality: quality, footerLines: footer,
             fitSettings: fitSettings, fitRange: fitRange)
+        result.absorptionDensity = density
         result.sumEscapeCounts = sumEscapeCounts
         result.appliedSumEscape = applied
         result.continuumDeadLayerMicrons = deadLayerMicrons

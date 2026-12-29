@@ -223,7 +223,8 @@ struct SpectroscopyQuantifyTests {
         input.method.densityGPerCm3 = handbook
         let typed = try PooledQuantifier.run(input, tables: Self.tables)
         #expect(!typed.warnings.contains { $0.contains("as a gas") }, "\(typed.warnings)")
-        #expect(typed.absorptionDensity == .init(gPerCm3: handbook, source: .typed) && typed.absorptionDensity?.isDoubtful == false)
+        let used = try #require(typed.absorptionDensity)
+        #expect(used.gPerCm3 == handbook && used.source == .typed && !used.isDoubtful)
         func oxygen(_ r: PooledQuantification) throws -> Double { try #require(r.rows.first { $0.element == "O" }?.atomicPercent) }
         let moved = try oxygen(typed) - oxygen(rule)
         #expect(isTooDense ? moved < 0 : moved > 1, "O by \(moved) at%")
