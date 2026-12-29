@@ -28,6 +28,7 @@ level0.quantification.method.polynomialOrder = nil
 level0.quantification.method.lockEnergyAxis = nil
 level0.quantification.method.fitToKeV = nil
 level0.quantification.method.densityGPerCm3 = nil
+level0.quantification.method.referenceRule = nil
 level0.quantification.rows: array 3
 level0.quantification.rows[0].element = "Al"
 level0.quantification.rows[0].groupID = "Al_Ka"
@@ -269,6 +270,7 @@ level4.quantification.method.polynomialOrder = nil
 level4.quantification.method.lockEnergyAxis = nil
 level4.quantification.method.fitToKeV = nil
 level4.quantification.method.densityGPerCm3 = nil
+level4.quantification.method.referenceRule = nil
 level4.quantification.rows: array 3
 level4.quantification.rows[0].element = "Al"
 level4.quantification.rows[0].groupID = "Al_Ka"

@@ -389,6 +389,7 @@ whole.quantification.method.polynomialOrder = nil
 whole.quantification.method.lockEnergyAxis = nil
 whole.quantification.method.fitToKeV = nil
 whole.quantification.method.densityGPerCm3 = nil
+whole.quantification.method.referenceRule = nil
 whole.quantification.rows: array 4
 whole.quantification.rows[0].element = "Al"
 whole.quantification.rows[0].groupID = "Al_Ka"
@@ -761,6 +762,7 @@ region-locked-axis.quantification.method.polynomialOrder = nil
 region-locked-axis.quantification.method.lockEnergyAxis = true
 region-locked-axis.quantification.method.fitToKeV = nil
 region-locked-axis.quantification.method.densityGPerCm3 = nil
+region-locked-axis.quantification.method.referenceRule = nil
 region-locked-axis.quantification.rows: array 2
 region-locked-axis.quantification.rows[0].element = "Al"
 region-locked-axis.quantification.rows[0].groupID = "Al_Ka"
