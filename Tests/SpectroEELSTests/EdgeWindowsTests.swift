@@ -386,7 +386,7 @@ struct EdgeWindowsTests {
     /// The algebra of `intensityStd` against a numerical propagation: sigma_ref^2 = sum_k (dI/dy_k)^2 max(y_k, 0), the derivative a central
     /// difference of the refitted intensity over every background and signal channel of the edge (noise-free planted spectrum, strip off). Each window's
     /// part times its reduced chi-squared where that is above 1, worked out here from the fitted power law: it is with the exponent held on a bound.
-    private func checkStdAgainstPerturbation(options: EELSModelOptions, expectBound: Bool) throws {
+    private func checkStdAgainstPerturbation(options: EELSModelOptions, onBound: [Bool]) throws {
         let (clean, mic, _) = try planted(curved: false)
         let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
         let windows = defaultWindows()
@@ -395,8 +395,10 @@ struct EdgeWindowsTests {
             return try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, options: options, edgeWindows: windows)
         }
         let base = try fit(clean.counts)
-        #expect(base.exponentAtBound[0] == expectBound)
-        #expect(base.fitWarnings(pixel: 0).contains { $0.hasPrefix("The background's exponent ended on the limit") } == expectBound)
+        #expect(base.exponentAtBound[0] == onBound.contains(true))
+        for (name, held) in zip(["C K1", "N K1", "O K1"], onBound) {
+            #expect(base.fitWarnings(pixel: 0).contains { $0.hasPrefix("\(name): the background's exponent ended on the limit") } == held, "\(name)")
+        }
         var largestFactor = 1.0
         for g in 0 ..< 3 {
             let w = windows[g]
@@ -409,7 +411,7 @@ struct EdgeWindowsTests {
                 let m = law.a * pow(150 + 0.75 * Double(k), -law.r) * 0.75
                 chi += pow(clean.counts[k] - m, 2) / m
             }
-            let backgroundFactor = max(1, chi / Double(rows.count - signal.count - (expectBound ? 1 : 2)))
+            let backgroundFactor = max(1, chi / Double(rows.count - signal.count - (onBound[g] ? 1 : 2)))
             let signalFactor = Double(max(1, try #require(base.pixels[0][g].signalChi2)))
             largestFactor = max(largestFactor, backgroundFactor)
             var variance = 0.0
@@ -424,21 +426,47 @@ struct EdgeWindowsTests {
             #expect(try #require(base.pixels[0][g].intensity) > 0)
             #expect(abs(reported / variance.squareRoot() - 1) <= 1e-3, Comment(rawValue: "edge \(g): reported \(reported) reference \(variance.squareRoot())"))
         }
-        #expect((largestFactor > 1.05) == expectBound, "\(largestFactor)")
+        #expect((largestFactor > 1.05) == onBound.contains(true), "\(largestFactor)")
     }
 
     @Test func testIntensityStdEqualsTheNumericalPropagation() throws {
-        try checkStdAgainstPerturbation(options: EELSModelOptions(), expectBound: false)
+        try checkStdAgainstPerturbation(options: EELSModelOptions(), onBound: [false, false, false])
     }
 
-    /// r on a bound (the planted r = 3 lies below the range): r is fixed by the clamp, C is the variance of A alone.
+    /// r on a bound (the planted r = 3 lies below the range): r is fixed by the clamp, C is the variance of A alone. Before O K the tails of C and N lie
+    /// under the window and make the slope steeper, so its r is inside the range.
     @Test func testIntensityStdWithTheExponentOnABound() throws {
-        try checkStdAgainstPerturbation(options: EELSModelOptions(exponentRange: 3.5 ... 6), expectBound: true)
+        try checkStdAgainstPerturbation(options: EELSModelOptions(exponentRange: 3.5 ... 6), onBound: [true, true, false])
     }
 
     @Test func testIntensityStdIsNilAfterTheFirstEdgeWhenStripping() throws {
         let (core, mic, _) = try planted(curved: true)
         let r = try EELSModelFit.fit(coreLoss: core, edges: [.carbonK, .nitrogenK, .oxygenK], microscope: mic, options: EELSModelOptions(stripPrecedingEdges: true), edgeWindows: defaultWindows())
         #expect(r.pixels[0][0].intensityStd != nil && r.pixels[0][1].intensityStd == nil && r.pixels[0][2].intensityStd == nil)
+    }
+
+    /// The sentence about an exponent on its bound names the edge and comes only where a slope was fitted and the number has an error (SpectroKit#169): not
+    /// for a pixel without counts, whose empty fit stays at r = 0, and not for the edges after a stripped one. A fit read back says the same.
+    @Test func testTheSentenceAboutTheBoundIsForTheEdgeItConcerns() throws {
+        let (clean, mic, _) = try planted(curved: false)
+        let edges: [CoreLossEdge] = [.carbonK, .nitrogenK, .oxygenK]
+        let core = try CoreLossSpectrumImage(nx: 2, ny: 1, channels: axis.size, counts: clean.counts + [Double](repeating: 0, count: axis.size),
+                                             energyOffsetEV: 150, energyScaleEV: 0.75)
+        func sentences(_ r: EELSModelResult, _ pixel: Int) -> [String] { r.fitWarnings(pixel: pixel).filter { $0.contains("ended on the limit") } }
+        func fit(_ range: ClosedRange<Double>, strip: Bool = false) throws -> EELSModelResult {
+            try EELSModelFit.fit(coreLoss: core, edges: edges, microscope: mic, options: EELSModelOptions(exponentRange: range, stripPrecedingEdges: strip),
+                                 edgeWindows: defaultWindows())
+        }
+        let plain = try fit(0 ... 10)
+        #expect(plain.exponentAtBound == [false, true], "the premise: the empty fit stays on the lower bound")
+        #expect(plain.fitWarnings(pixel: 0).isEmpty && plain.fitWarnings(pixel: 1).isEmpty, "\(plain.fitWarnings(pixel: 1))")
+        let held = try fit(3.5 ... 6)
+        let slope = try #require(held.edgeBackgrounds?[0][2]).r
+        #expect(slope > 3.501 && slope < 5.99, "the premise: O K's slope, with the tails of C and N under it, is inside the range: \(slope)")
+        #expect(sentences(held, 0).map { String($0.prefix(4)) } == ["C K1", "N K1"] && sentences(held, 1).isEmpty, "\(sentences(held, 0))")
+        let stripped = try fit(3.5 ... 6, strip: true)
+        #expect(sentences(stripped, 0).count == 1 && sentences(stripped, 0).allSatisfy { $0.hasPrefix("C K1") }, "\(sentences(stripped, 0))")
+        let back = try JSONDecoder().decode(EELSModelResult.self, from: JSONEncoder().encode(held))
+        #expect(back.exponentRange == 3.5 ... 6 && back.fitWarnings(pixel: 0) == held.fitWarnings(pixel: 0))
     }
 }

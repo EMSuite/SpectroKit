@@ -1,6 +1,6 @@
-# SpectroKit CI: the gate (tools/test.sh: `swift test -c release --parallel`, failing on any warning), the consumer check,
-# the dependency floors and the tag check. Every macOS job pins its image and Xcode through DEVELOPER_DIR, never the newest
-# installed one: `test` and `test-floors` on macos-26 (or the org's Mac runner, which has the same path) with Xcode 26.6
+# SpectroKit CI: the gate (tools/test.sh: `swift test -c release --parallel`, failing on any warning), the consumer check, an iPad
+# Simulator build (on GitHub's runner only: a pull request whose `test` runs on an org Mac gets none), the dependency floors and the tag
+# check. Every macOS job pins its image and Xcode through DEVELOPER_DIR, never the newest installed one: `test` and `test-floors` on macos-26 (or the org's Mac runner, which has the same path) with Xcode 26.6
 # (Swift 6.3), and `test-macos15` on macos-15 with Xcode 26.0 (Swift 6.2), the floor Package.swift declares (macOS 15,
 # tools 6.2). No Package.resolved is tracked: `test` gets the newest FormatoKit and ImagoKit in range, `test-floors` the
 # lower bounds. Both are public packages the runner resolves with no token.
@@ -94,6 +94,27 @@ jobs:
         run: tools/test.sh --parallel
       - name: Consumer check
         run: tools/consumer-check/run.sh
+      # Every library, for the iPad apps (SpectroKit#157), in this job, so it needs no second Mac; also after a red test, so one run says both.
+      # GitHub's runner has the iOS Simulator platform, an org Mac runner's user does not. Last, because it edits Package.swift.
+      - name: Build every library for iPad (Simulator, not run)
+        if: ${{ !cancelled() && runner.environment == 'github-hosted' }}
+        # FormatoKit's newest release for what goes to `main` and for `main`, tags and the Release PR's branch; its branch `integration` for the rest.
+        run: tools/ipad-build.sh "${{ (github.event_name == 'push' || github.base_ref == 'main' || github.ref_name == 'main' || startsWith(github.ref_name, 'release-please--')) && 'released' || 'integration' }}"
+
+  ios:
+    name: iPad build (after merge, when `test` ran on an org Mac)
+    # An org Mac's user has no iOS platform: the iPad build that `test` skipped there is made here, on GitHub's runner. By hand `test` is on
+    # GitHub's runner itself.
+    if: github.event_name == 'push' && vars.MACEM_MAC_RUNNER
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build every library for iPad (Simulator, not run)
+        run: tools/ipad-build.sh released
+
   # The dependency floors: no Package.resolved is tracked, so `test` resolves the newest FormatoKit and ImagoKit in range, as a
   # consumer does; this job pins each dependency to the lower bound Package.swift declares (read from the manifest, so it follows
   # a raised floor) and runs the same gate.
@@ -148,32 +169,6 @@ jobs:
           swift --version | grep -E "Swift version 6\.([2-9]|[1-9][0-9])" || { echo "Swift 6.2 or newer needed"; exit 1; }
       - name: Gate (tools/test.sh, release)
         run: tools/test.sh --parallel
-
-  ios:
-    name: iOS build (after merge)
-    # Every library, for the iPadOS app (SpectroKit#157). Not on pull requests, and on GitHub's runner: the Mac is for the gate.
-    if: github.event_name != 'pull_request'
-    runs-on: macos-26
-    timeout-minutes: 60
-    env:
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
-    steps:
-      - uses: actions/checkout@v7
-      # No FormatoKit release builds for iOS here yet (up to 0.26.1). Its HDF5 readers for iOS come to its branch `integration` with FormatoKit#196;
-      # until then, and on any other branch until that release, this job fails.
-      - name: FormatoKit from its integration branch
-        if: github.ref_name == 'integration'
-        run: |
-          sed -i '' -E 's#(EMSuite/FormatoKit"), "[^)]*\)#\1, branch: "integration")#' Package.swift
-          grep -q 'EMSuite/FormatoKit", branch: "integration")' Package.swift
-      - name: Build every library for iOS (Simulator, not run)
-        run: |
-          set -euo pipefail
-          for scheme in SpectroCore SpectroEELS SpectroEDX; do
-            echo "::group::$scheme"
-            xcodebuild -scheme "$scheme" -destination 'generic/platform=iOS Simulator' -quiet build
-            echo "::endgroup::"
-          done
 
   lint:
     name: Lint (shared SwiftLint and SwiftFormat config)
