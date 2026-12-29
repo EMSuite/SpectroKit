@@ -292,7 +292,9 @@ chance does not explain it (once in 1000 lines), because one missing line is los
 
 **The rule has a limit.** It takes the misfit as random from channel to channel. A missing peak is not: with one planted on O K the
 intensity is 40 % off and the error says 6 % (2 % and 0.2 % before, by dose), and an unlisted EDS line beside Mg Kα gives 8440 ± 2995
-counts where 96 are planted. So the result also says in words that the value can be off by more than its error, to be shown with the
+counts where 96 are planted. Sixteen noisy repeats of the EDS room's picture spectrum (EMSuiteUI), whose planted Mg line is wider than the detector's:
+Mg reads 9508 of 10111 counts, scatter 108, counting error 105, enlarged error 459. So the larger error is not the scatter of repeats; it is the
+size of the misfit, and here it still falls short of the 603 counts the value is off. So the result also says in words that the value can be off by more than its error, to be shown with the
 number. EDS (`PooledQuantification.warnings`): from an enlargement of 1.2 on. EELS (`EELSModelResult.fitWarnings(pixel:)`,
 `signalMisfit`, `backgroundMisfit`): when a window's χ² is one that a right model reaches once in 1000 times, per channel or summed over 8
 blocks of channels; on the signal window the error of the extrapolated background is part of the right model. Counted on planted EELS
@@ -331,7 +333,7 @@ degree of freedom in four line widths or in a quarter of the energy, whichever i
 fit uses a sixth-order polynomial over the whole axis; it stays as `.wholeRangePolynomial6` with `.leastSquares`, pinned against exSpy as before.
 exSpy's way out of a bad background is `fit_background()`, which fits the polynomial again to the channels without lines; that and the
 window method need channels free of lines beside the weak one, which Mg beside Al does not have. A physical continuum with the specimen's
-absorption (espm, Teurtrie et al.) needs the composition, the thickness and the detector's window; the kit does not know these before the fit.
+absorption (espm, Teurtrie et al., Ultramicroscopy 249 (2023) 113719) needs the composition, the thickness and the detector's window; the kit does not know these before the fit.
 
 What was compared (Python on the public files, and the kit on Linux). The error is that of the background at the place of a line that is weak or absent, as a
 share of the background there (rms), against a line drawn through the channels either side:
